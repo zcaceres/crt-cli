@@ -65,8 +65,33 @@ export function createServer() {
         .optional()
         .default("json")
         .describe("Output format"),
+      maxRetries: z
+        .number()
+        .int()
+        .min(0)
+        .max(10)
+        .optional()
+        .describe(
+          "Retry attempts on transient crt.sh failures (default 3, max 10)",
+        ),
+      retryDelayMs: z
+        .number()
+        .int()
+        .min(0)
+        .max(60_000)
+        .optional()
+        .describe("Base delay in ms between retries (default 2000, max 60000)"),
     },
-    async ({ domain, domains, wildcard, excludeExpired, dedupe, format }) => {
+    async ({
+      domain,
+      domains,
+      wildcard,
+      excludeExpired,
+      dedupe,
+      format,
+      maxRetries,
+      retryDelayMs,
+    }) => {
       if (!domain && !domains) {
         return {
           content: [
@@ -115,6 +140,8 @@ export function createServer() {
           const { results, errors } = await searchMultipleDomains(domains, {
             wildcard,
             excludeExpired,
+            maxRetries,
+            baseDelay: retryDelayMs,
           });
 
           if (dedupe) {
@@ -136,6 +163,8 @@ export function createServer() {
         let results = await searchCertificates(domain!, {
           wildcard,
           excludeExpired,
+          maxRetries,
+          baseDelay: retryDelayMs,
         });
         if (dedupe) {
           results = dedupeBySerial(results);
@@ -169,12 +198,30 @@ export function createServer() {
         .optional()
         .default(false)
         .describe("Exclude expired certificates"),
+      maxRetries: z
+        .number()
+        .int()
+        .min(0)
+        .max(10)
+        .optional()
+        .describe(
+          "Retry attempts on transient crt.sh failures (default 3, max 10)",
+        ),
+      retryDelayMs: z
+        .number()
+        .int()
+        .min(0)
+        .max(60_000)
+        .optional()
+        .describe("Base delay in ms between retries (default 2000, max 60000)"),
     },
-    async ({ domain, excludeExpired }) => {
+    async ({ domain, excludeExpired, maxRetries, retryDelayMs }) => {
       try {
         const results = await searchCertificates(domain, {
           wildcard: true,
           excludeExpired,
+          maxRetries,
+          baseDelay: retryDelayMs,
         });
         const text = formatSubdomains(extractSubdomains(results));
         return { content: [{ type: "text" as const, text }] };

@@ -35,6 +35,7 @@ export function buildUrl(
 }
 
 export const MAX_RETRIES = 3;
+export const DEFAULT_BASE_DELAY_MS = 2000;
 
 /**
  * HTTP status codes that indicate a transient upstream problem at crt.sh
@@ -50,15 +51,17 @@ export const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
  * @param url - URL to fetch.
  * @param options.baseDelay - Base delay in ms between retries (doubled each attempt, plus jitter).
  * @param options.fetchFn - Fetch implementation (defaults to global `fetch`; injectable for testing).
+ * @param options.maxRetries - Number of retry attempts after the first try. Defaults to {@link MAX_RETRIES}.
  * @returns The successful `Response`.
  * @throws {CrtShError} With code `NETWORK_ERROR`, `SERVER_ERROR`, or `HTTP_ERROR`.
  */
 export async function fetchWithRetry(
   url: string,
-  options: { baseDelay: number; fetchFn: typeof fetch },
+  options: { baseDelay: number; fetchFn: typeof fetch; maxRetries?: number },
 ): Promise<Response> {
+  const maxRetries = options.maxRetries ?? MAX_RETRIES;
   let lastError: CrtShError | undefined;
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
     if (attempt > 0) {
       // Equal jitter: half deterministic + half random, in [delay/2, delay].
       // Smooths out thundering-herd retries against crt.sh during outages
@@ -114,12 +117,18 @@ export async function fetchWithRetry(
  */
 export async function searchCertificates(
   query: string,
-  options?: { wildcard?: boolean; excludeExpired?: boolean },
+  options?: {
+    wildcard?: boolean;
+    excludeExpired?: boolean;
+    maxRetries?: number;
+    baseDelay?: number;
+  },
 ): Promise<CrtShEntry[]> {
   const url = buildUrl(query, options);
 
   const response = await fetchWithRetry(url, {
-    baseDelay: 2000,
+    baseDelay: options?.baseDelay ?? DEFAULT_BASE_DELAY_MS,
+    maxRetries: options?.maxRetries,
     fetchFn: fetch,
   });
 
@@ -201,6 +210,8 @@ export async function searchMultipleDomains(
     wildcard?: boolean;
     excludeExpired?: boolean;
     delayMs?: number;
+    maxRetries?: number;
+    baseDelay?: number;
     searchFn?: typeof searchCertificates;
   },
 ): Promise<MultiDomainResult> {
@@ -217,6 +228,8 @@ export async function searchMultipleDomains(
       const entries = await search(domains[i], {
         wildcard: options?.wildcard,
         excludeExpired: options?.excludeExpired,
+        maxRetries: options?.maxRetries,
+        baseDelay: options?.baseDelay,
       });
       results.set(domains[i], entries);
     } catch (err) {
