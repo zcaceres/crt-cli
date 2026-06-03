@@ -103,6 +103,46 @@ describe("fetchWithRetry", () => {
     });
   }
 
+  test("respects maxRetries=0 (no retries)", async () => {
+    let callCount = 0;
+    const fetchFn = (async () => {
+      callCount++;
+      return new Response("Bad Gateway", { status: 502 });
+    }) as typeof fetch;
+
+    try {
+      await fetchWithRetry("https://crt.sh/?q=test&output=json", {
+        baseDelay: 0,
+        maxRetries: 0,
+        fetchFn,
+      });
+      throw new Error("should not reach here");
+    } catch (err) {
+      expect((err as CrtShError).code).toBe("SERVER_ERROR");
+      expect(callCount).toBe(1);
+    }
+  });
+
+  test("respects custom maxRetries", async () => {
+    let callCount = 0;
+    const fetchFn = (async () => {
+      callCount++;
+      return new Response("Bad Gateway", { status: 502 });
+    }) as typeof fetch;
+
+    try {
+      await fetchWithRetry("https://crt.sh/?q=test&output=json", {
+        baseDelay: 0,
+        maxRetries: 1,
+        fetchFn,
+      });
+      throw new Error("should not reach here");
+    } catch (err) {
+      expect((err as CrtShError).code).toBe("SERVER_ERROR");
+      expect(callCount).toBe(2); // 1 initial + 1 retry
+    }
+  });
+
   test("SERVER_ERROR message points users at crt.sh status", async () => {
     const fetchFn = (async () =>
       new Response("Bad Gateway", { status: 502 })) as typeof fetch;

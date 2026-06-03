@@ -228,4 +228,62 @@ describe("CLI integration", () => {
       expect(parsed.code).toBe("INVALID_DOMAIN");
     });
   });
+
+  describe("retry flags", () => {
+    test("rejects non-integer --retries", async () => {
+      const { stderr, exitCode } = await run(
+        "search",
+        "example.com",
+        "--retries",
+        "abc",
+      );
+      expect(exitCode).toBe(1);
+      const parsed = JSON.parse(stderr);
+      expect(parsed.code).toBe("INVALID_ARG");
+      expect(parsed.error).toContain("--retries");
+    });
+
+    test("rejects --retries above max", async () => {
+      const { stderr, exitCode } = await run(
+        "search",
+        "example.com",
+        "--retries",
+        "99",
+      );
+      expect(exitCode).toBe(1);
+      const parsed = JSON.parse(stderr);
+      expect(parsed.code).toBe("INVALID_ARG");
+    });
+
+    test("rejects non-integer --retry-delay", async () => {
+      const { stderr, exitCode } = await run(
+        "search",
+        "example.com",
+        "--retry-delay",
+        "-5",
+      );
+      expect(exitCode).toBe(1);
+      const parsed = JSON.parse(stderr);
+      expect(parsed.code).toBe("INVALID_ARG");
+    });
+
+    test("subdomains command rejects bad --retries", async () => {
+      const { stderr, exitCode } = await run(
+        "subdomains",
+        "example.com",
+        "--retries",
+        "abc",
+      );
+      expect(exitCode).toBe(1);
+      const parsed = JSON.parse(stderr);
+      expect(parsed.code).toBe("INVALID_ARG");
+    });
+
+    test("search --help advertises --retries flag", async () => {
+      const { stdout, exitCode } = await run("search", "--help");
+      expect(exitCode).toBe(0);
+      expect(stdout).toContain("--retries");
+      expect(stdout).toContain("--retry-delay");
+    });
+  });
 });
