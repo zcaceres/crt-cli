@@ -133,6 +133,31 @@ describe("searchMultipleDomains", () => {
     expect(results.size).toBe(0);
     expect(errors.size).toBe(0);
   });
+
+  test("forwards maxRetries and baseDelay to per-domain search", async () => {
+    const seen: Array<{ maxRetries?: number; baseDelay?: number }> = [];
+    const mockSearch = mock(
+      async (
+        _query: string,
+        opts?: { maxRetries?: number; baseDelay?: number },
+      ) => {
+        seen.push({ maxRetries: opts?.maxRetries, baseDelay: opts?.baseDelay });
+        return [];
+      },
+    ) as typeof import("../src/api").searchCertificates;
+
+    await searchMultipleDomains(["a.com", "b.com"], {
+      delayMs: 0,
+      maxRetries: 7,
+      baseDelay: 4321,
+      searchFn: mockSearch,
+    });
+
+    expect(seen).toEqual([
+      { maxRetries: 7, baseDelay: 4321 },
+      { maxRetries: 7, baseDelay: 4321 },
+    ]);
+  });
 });
 
 describe("validateDomain", () => {

@@ -68,12 +68,25 @@ const DESCRIBE_OUTPUT = {
           default: false,
           description: "Deduplicate results by serial number",
         },
+        {
+          name: "--retries",
+          type: "number",
+          default: 3,
+          description: "Retry attempts on transient crt.sh failures (max 10)",
+        },
+        {
+          name: "--retry-delay",
+          type: "number",
+          default: 2000,
+          description: "Base delay in ms between retries (max 60000)",
+        },
       ],
       examples: [
         "crt search example.com",
         "crt search example.com example.org",
         "crt search example.com -w -e -d",
         "crt search example.com --format csv",
+        "crt search example.com --retries 5 --retry-delay 4000",
       ],
     },
     {
@@ -96,6 +109,18 @@ const DESCRIBE_OUTPUT = {
           type: "boolean",
           default: false,
           description: "Exclude expired certificates",
+        },
+        {
+          name: "--retries",
+          type: "number",
+          default: 3,
+          description: "Retry attempts on transient crt.sh failures (max 10)",
+        },
+        {
+          name: "--retry-delay",
+          type: "number",
+          default: 2000,
+          description: "Base delay in ms between retries (max 60000)",
         },
       ],
       examples: ["crt subdomains example.com", "crt subdomains example.com -e"],
@@ -122,6 +147,25 @@ const DESCRIBE_OUTPUT = {
     max_results: 999,
   },
 };
+
+/**
+ * Parse and validate a non-negative integer flag value.
+ * Returns `{ valid: true, value }` or `{ valid: false, reason }`.
+ */
+function parseIntFlag(
+  raw: string,
+  name: string,
+  max: number,
+): { valid: true; value: number } | { valid: false; reason: string } {
+  if (!/^\d+$/.test(raw)) {
+    return { valid: false, reason: `${name} must be a non-negative integer` };
+  }
+  const value = Number(raw);
+  if (value > max) {
+    return { valid: false, reason: `${name} must be <= ${max}` };
+  }
+  return { valid: true, value };
+}
 
 /** Return the per-entry formatter for the given format name. */
 function getEntryFormatter(format: string): (entries: CrtShEntry[]) => string {
@@ -166,6 +210,14 @@ function buildProgram() {
       "json",
     )
     .option("-d, --dedupe", "Deduplicate results by serial number", false)
+    .option(
+      "--retries <n>",
+      "Number of retry attempts on transient crt.sh failures (default 3, max 10)",
+    )
+    .option(
+      "--retry-delay <ms>",
+      "Base delay in ms between retries (default 2000, max 60000)",
+    )
     .action(
       async (
         domains: string[],
@@ -174,6 +226,8 @@ function buildProgram() {
           excludeExpired: boolean;
           format: string;
           dedupe: boolean;
+          retries?: string;
+          retryDelay?: string;
         },
       ) => {
         const validFormats = ["json", "table", "csv", "subdomains"];
@@ -201,12 +255,33 @@ function buildProgram() {
           }
         }
 
+        let maxRetries: number | undefined;
+        if (opts.retries !== undefined) {
+          const r = parseIntFlag(opts.retries, "--retries", 10);
+          if (!r.valid) {
+            console.error(formatError(r.reason, "INVALID_ARG"));
+            process.exit(1);
+          }
+          maxRetries = r.value;
+        }
+        let baseDelay: number | undefined;
+        if (opts.retryDelay !== undefined) {
+          const d = parseIntFlag(opts.retryDelay, "--retry-delay", 60_000);
+          if (!d.valid) {
+            console.error(formatError(d.reason, "INVALID_ARG"));
+            process.exit(1);
+          }
+          baseDelay = d.value;
+        }
+
         const fmt = getEntryFormatter(opts.format);
 
         if (domains.length === 1) {
           let results = await searchCertificates(domains[0], {
             wildcard: opts.wildcard,
             excludeExpired: opts.excludeExpired,
+            maxRetries,
+            baseDelay,
           });
 
           if (opts.dedupe) {
@@ -218,6 +293,8 @@ function buildProgram() {
           const { results, errors } = await searchMultipleDomains(domains, {
             wildcard: opts.wildcard,
             excludeExpired: opts.excludeExpired,
+            maxRetries,
+            baseDelay,
           });
 
           if (opts.dedupe) {
@@ -240,18 +317,57 @@ function buildProgram() {
     .description("Find unique subdomains for a domain via CT logs")
     .argument("<domain>", "Domain to find subdomains for")
     .option("-e, --exclude-expired", "Exclude expired certificates", false)
-    .action(async (domain: string, opts: { excludeExpired: boolean }) => {
-      const domainCheck = validateDomain(domain);
-      if (!domainCheck.valid) {
-        console.error(formatError(domainCheck.reason, "INVALID_DOMAIN"));
-        process.exit(1);
-      }
-      const results = await searchCertificates(domain, {
-        wildcard: true,
-        excludeExpired: opts.excludeExpired,
-      });
-      console.log(formatSubdomains(extractSubdomains(results)));
-    });
+    .option(
+      "--retries <n>",
+      "Number of retry attempts on transient crt.sh failures (default 3, max 10)",
+    )
+    .option(
+      "--retry-delay <ms>",
+      "Base delay in ms between retries (default 2000, max 60000)",
+    )
+    .action(
+      async (
+        domain: string,
+        opts: {
+          excludeExpired: boolean;
+          retries?: string;
+          retryDelay?: string;
+        },
+      ) => {
+        const domainCheck = validateDomain(domain);
+        if (!domainCheck.valid) {
+          console.error(formatError(domainCheck.reason, "INVALID_DOMAIN"));
+          process.exit(1);
+        }
+
+        let maxRetries: number | undefined;
+        if (opts.retries !== undefined) {
+          const r = parseIntFlag(opts.retries, "--retries", 10);
+          if (!r.valid) {
+            console.error(formatError(r.reason, "INVALID_ARG"));
+            process.exit(1);
+          }
+          maxRetries = r.value;
+        }
+        let baseDelay: number | undefined;
+        if (opts.retryDelay !== undefined) {
+          const d = parseIntFlag(opts.retryDelay, "--retry-delay", 60_000);
+          if (!d.valid) {
+            console.error(formatError(d.reason, "INVALID_ARG"));
+            process.exit(1);
+          }
+          baseDelay = d.value;
+        }
+
+        const results = await searchCertificates(domain, {
+          wildcard: true,
+          excludeExpired: opts.excludeExpired,
+          maxRetries,
+          baseDelay,
+        });
+        console.log(formatSubdomains(extractSubdomains(results)));
+      },
+    );
 
   program
     .command("cert")

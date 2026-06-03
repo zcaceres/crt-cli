@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `--retries <n>` and `--retry-delay <ms>` flags on `crt search` and `crt subdomains` (max 10 retries, max 60000 ms base delay)
+- `maxRetries` and `retryDelayMs` arguments on MCP `search_certificates` and `find_subdomains` tools
+- Library: `searchCertificates` and `searchMultipleDomains` accept `maxRetries` and `baseDelay` options; `fetchWithRetry` accepts `maxRetries`
+
+### Changed
+- Retry on HTTP 429, 503, and 504 in addition to 502 — crt.sh's overloaded upstream returns the same family of transient errors interchangeably
+- Base retry delay raised from 1s to 2s and jittered (equal jitter, range [delay/2, delay]) — crt.sh outages routinely outlast the previous 7-second total backoff window, and jitter avoids synchronized retry storms
+- `SERVER_ERROR` message now reports the actual HTTP status and points users at https://crt.sh
+
 ## [1.1.0] - 2026-03-15
 
 ### Added
