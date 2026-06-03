@@ -37,10 +37,18 @@ export function buildUrl(
 export const MAX_RETRIES = 3;
 
 /**
- * Fetch a URL with retry and exponential backoff.
- * Retries on network errors and HTTP 502; all other HTTP errors fail immediately.
+ * HTTP status codes that indicate a transient upstream problem at crt.sh
+ * (overloaded Postgres backend, nginx gateway failure, or rate limiting)
+ * and are worth retrying.
+ */
+export const RETRYABLE_STATUSES = new Set([429, 502, 503, 504]);
+
+/**
+ * Fetch a URL with retry and equal-jittered exponential backoff.
+ * Retries on network errors and transient upstream HTTP statuses
+ * (see {@link RETRYABLE_STATUSES}); all other HTTP errors fail immediately.
  * @param url - URL to fetch.
- * @param options.baseDelay - Base delay in ms between retries (doubled each attempt).
+ * @param options.baseDelay - Base delay in ms between retries (doubled each attempt, plus jitter).
  * @param options.fetchFn - Fetch implementation (defaults to global `fetch`; injectable for testing).
  * @returns The successful `Response`.
  * @throws {CrtShError} With code `NETWORK_ERROR`, `SERVER_ERROR`, or `HTTP_ERROR`.
@@ -52,9 +60,13 @@ export async function fetchWithRetry(
   let lastError: CrtShError | undefined;
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
     if (attempt > 0) {
-      await new Promise((r) =>
-        setTimeout(r, options.baseDelay * 2 ** (attempt - 1)),
-      );
+      // Equal jitter: half deterministic + half random, in [delay/2, delay].
+      // Smooths out thundering-herd retries against crt.sh during outages
+      // while keeping a meaningful minimum wait.
+      const nominal = options.baseDelay * 2 ** (attempt - 1);
+      const wait =
+        nominal === 0 ? 0 : nominal / 2 + Math.random() * (nominal / 2);
+      await new Promise((r) => setTimeout(r, wait));
     }
 
     let response: Response;
@@ -70,9 +82,9 @@ export async function fetchWithRetry(
       continue;
     }
 
-    if (response.status === 502) {
+    if (RETRYABLE_STATUSES.has(response.status)) {
       lastError = new CrtShError(
-        "crt.sh returned 502 (server error or rate limit)",
+        `crt.sh returned HTTP ${response.status} (upstream overloaded or rate-limited; check https://crt.sh and retry in a few minutes)`,
         "SERVER_ERROR",
       );
       continue;
@@ -107,7 +119,7 @@ export async function searchCertificates(
   const url = buildUrl(query, options);
 
   const response = await fetchWithRetry(url, {
-    baseDelay: 1000,
+    baseDelay: 2000,
     fetchFn: fetch,
   });
 
