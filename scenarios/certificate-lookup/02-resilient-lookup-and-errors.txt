@@ -1,0 +1,140 @@
+# CL-3, D7: out-of-range retry count or retry base delay is refused without calling the CT Log API
+> lookup-certificate 9876543210 --retries -1
+error: [INVALID_ARG] maxRetries must be an integer between 0 and 10
+> lookup-certificate 9876543210 --retries 11
+error: [INVALID_ARG] maxRetries must be an integer between 0 and 10
+> lookup-certificate 9876543210 --retry-delay -100
+error: [INVALID_ARG] retryDelayMs must be an integer between 0 and 60000
+> lookup-certificate 9876543210 --retry-delay 60001
+error: [INVALID_ARG] retryDelayMs must be an integer between 0 and 60000
+> ct-log requests
+no requests
+
+# CL-6, D11, D22, I3: empty HTTP 200 body, HTML HTTP 200 page, and HTTP 404 fail immediately as NOT_FOUND without retrying
+> reset
+the world is back to its fixtures
+> ct-log cert-empty-body 9876543210
+ct-log will return an empty certificate body for 9876543210
+> lookup-certificate 9876543210
+error: [NOT_FOUND] Certificate not found
+> ct-log cert-raw-body 9876543210 <!DOCTYPE html><html><body>Certificate not found</body></html>
+ct-log will return a raw certificate body for 9876543210
+> lookup-certificate 9876543210
+error: [NOT_FOUND] Certificate not found
+> ct-log fail-next http 404 1
+ct-log will fail the next 1 request with HTTP 404
+> lookup-certificate 9876543210
+error: [NOT_FOUND] Certificate not found
+> clock
+2026-01-05T09:00:00.000Z
+> ct-log requests
+https://crt.sh/?id=9876543210&opt=pem
+https://crt.sh/?id=9876543210&opt=pem
+https://crt.sh/?id=9876543210&opt=pem
+
+# CL-7, D11, D23, I3: plain text, empty PEM body, invalid base64, extra surrounding text, and multiple PEM blocks fail immediately with PARSE_ERROR
+> reset
+the world is back to its fixtures
+> ct-log cert-raw-body 9876543210 Certificate not found
+ct-log will return a raw certificate body for 9876543210
+> lookup-certificate 9876543210
+error: [PARSE_ERROR] Invalid PEM certificate response from CT Log API
+> ct-log cert-raw-body 9876543210 -----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----
+ct-log will return a raw certificate body for 9876543210
+> lookup-certificate 9876543210
+error: [PARSE_ERROR] Invalid PEM certificate response from CT Log API
+> ct-log cert-raw-body 9876543210 -----BEGIN CERTIFICATE-----\nnot*valid*base64!\n-----END CERTIFICATE-----
+ct-log will return a raw certificate body for 9876543210
+> lookup-certificate 9876543210
+error: [PARSE_ERROR] Invalid PEM certificate response from CT Log API
+> ct-log cert-raw-body 9876543210 extra\n-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\n-----END CERTIFICATE-----
+ct-log will return a raw certificate body for 9876543210
+> lookup-certificate 9876543210
+error: [PARSE_ERROR] Invalid PEM certificate response from CT Log API
+> ct-log cert-raw-body 9876543210 -----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\n-----END CERTIFICATE-----
+ct-log will return a raw certificate body for 9876543210
+> lookup-certificate 9876543210
+error: [PARSE_ERROR] Invalid PEM certificate response from CT Log API
+> clock
+2026-01-05T09:00:00.000Z
+> ct-log requests
+https://crt.sh/?id=9876543210&opt=pem
+https://crt.sh/?id=9876543210&opt=pem
+https://crt.sh/?id=9876543210&opt=pem
+https://crt.sh/?id=9876543210&opt=pem
+https://crt.sh/?id=9876543210&opt=pem
+
+# CL-8, D7: transient HTTP 502 recovers on retry after equal-jitter backoff (1500ms at deterministic 0.5 jitter)
+> reset
+the world is back to its fixtures
+> ct-log fail-next http 502 1
+ct-log will fail the next 1 request with HTTP 502
+> lookup-certificate 9876543210
+id=9876543210
+url=https://crt.sh/?id=9876543210
+-----BEGIN CERTIFICATE-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
+-----END CERTIFICATE-----
+> clock
+2026-01-05T09:00:01.500Z
+> ct-log requests
+https://crt.sh/?id=9876543210&opt=pem
+https://crt.sh/?id=9876543210&opt=pem
+
+# CL-8, D7: persistent transient HTTP 429 retries 3 times (1500ms + 3000ms + 6000ms = 10.5s) then fails with SERVER_ERROR
+> reset
+the world is back to its fixtures
+> ct-log fail-next http 429 4
+ct-log will fail the next 4 requests with HTTP 429
+> lookup-certificate 9876543210
+error: [SERVER_ERROR] CT Log API returned HTTP 429 (upstream overloaded or rate-limited; retry shortly)
+> clock
+2026-01-05T09:00:10.500Z
+> ct-log requests
+https://crt.sh/?id=9876543210&opt=pem
+https://crt.sh/?id=9876543210&opt=pem
+https://crt.sh/?id=9876543210&opt=pem
+https://crt.sh/?id=9876543210&opt=pem
+
+# CL-8, D7: network error and timeout retry until configured retry limit is exhausted
+> reset
+the world is back to its fixtures
+> ct-log fail-next network 2
+ct-log will fail the next 2 requests with network error
+> lookup-certificate 9876543210 --retries 1 --retry-delay 1000
+error: [NETWORK_ERROR] Network error: simulated network failure
+> ct-log fail-next timeout 2
+ct-log will fail the next 2 requests with timeout
+> lookup-certificate 9876543210 --retries 1 --retry-delay 1000
+error: [NETWORK_ERROR] Network error: request timed out after 30000ms
+> clock
+2026-01-05T09:00:01.500Z
+> ct-log requests
+https://crt.sh/?id=9876543210&opt=pem
+https://crt.sh/?id=9876543210&opt=pem
+https://crt.sh/?id=9876543210&opt=pem
+https://crt.sh/?id=9876543210&opt=pem
+
+# CL-8, D7: zero retries disables retrying on transient HTTP errors without sleeping
+> reset
+the world is back to its fixtures
+> ct-log fail-next http 503 1
+ct-log will fail the next 1 request with HTTP 503
+> lookup-certificate 9876543210 --retries 0
+error: [SERVER_ERROR] CT Log API returned HTTP 503 (upstream overloaded or rate-limited; retry shortly)
+> clock
+2026-01-05T09:00:00.000Z
+> ct-log requests
+https://crt.sh/?id=9876543210&opt=pem
+
+# CL-9, D7: non-retryable HTTP error other than 404 fails immediately without retrying
+> reset
+the world is back to its fixtures
+> ct-log fail-next http 500 1
+ct-log will fail the next 1 request with HTTP 500
+> lookup-certificate 9876543210
+error: [HTTP_ERROR] CT Log API returned HTTP 500
+> clock
+2026-01-05T09:00:00.000Z
+> ct-log requests
+https://crt.sh/?id=9876543210&opt=pem

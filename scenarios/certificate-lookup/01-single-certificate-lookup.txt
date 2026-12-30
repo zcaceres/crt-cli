@@ -1,0 +1,74 @@
+# CL-1, CL-4, D2, D3, D4, D20, D21, D23, I3: valid Certificate ID fetches PEM from the default CT Log API and returns the Certificate envelope
+> lookup-certificate 9876543210
+id=9876543210
+url=https://crt.sh/?id=9876543210
+-----BEGIN CERTIFICATE-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
+-----END CERTIFICATE-----
+> ct-log requests
+https://crt.sh/?id=9876543210&opt=pem
+
+# CL-5, D11, D23, I3: CRLF line endings and surrounding whitespace in PEM responses are normalized to trimmed LF
+> reset
+the world is back to its fixtures
+> lookup-certificate 9876543211
+id=9876543211
+url=https://crt.sh/?id=9876543211
+-----BEGIN CERTIFICATE-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
+AQAB
+-----END CERTIFICATE-----
+> ct-log requests
+https://crt.sh/?id=9876543211&opt=pem
+
+# CL-2, CL-4, D2, D8, D16, D21, I2: custom HTTPS Base URL with path prefix and loopback HTTP Base URL
+> reset
+the world is back to its fixtures
+> lookup-certificate 9876543210 --base-url https://ctlogs.dev/mirror
+id=9876543210
+url=https://ctlogs.dev/mirror?id=9876543210
+-----BEGIN CERTIFICATE-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
+-----END CERTIFICATE-----
+> lookup-certificate 9876543210 --base-url http://localhost:8080
+id=9876543210
+url=http://localhost:8080/?id=9876543210
+-----BEGIN CERTIFICATE-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
+-----END CERTIFICATE-----
+> lookup-certificate 9876543210 --base-url http://127.0.0.1:8080
+id=9876543210
+url=http://127.0.0.1:8080/?id=9876543210
+-----BEGIN CERTIFICATE-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
+-----END CERTIFICATE-----
+> ct-log requests
+https://ctlogs.dev/mirror?id=9876543210&opt=pem
+http://localhost:8080/?id=9876543210&opt=pem
+http://127.0.0.1:8080/?id=9876543210&opt=pem
+
+# CL-1, CL-2, D6, D8, D16, D20, I1, I2: invalid Certificate IDs and disallowed Base URLs are refused without calling the CT Log API
+> reset
+the world is back to its fixtures
+> lookup-certificate
+error: [INVALID_CERT_ID] Certificate ID must not be empty
+> lookup-certificate 0
+error: [INVALID_CERT_ID] Invalid certificate ID: 0
+> lookup-certificate -5
+error: [INVALID_CERT_ID] Invalid certificate ID: -5
+> lookup-certificate abc
+error: [INVALID_CERT_ID] Invalid certificate ID: abc
+> lookup-certificate 0123
+error: [INVALID_CERT_ID] Invalid certificate ID: 0123
+> lookup-certificate 9007199254740992
+error: [INVALID_CERT_ID] Invalid certificate ID: 9007199254740992
+> lookup-certificate 9876543210 --base-url http://crt.sh
+error: [INVALID_BASE_URL] Base URL must use https:// (http:// is allowed only for localhost or 127.0.0.1)
+> lookup-certificate 9876543210 --base-url https://crt.sh/?foo=bar
+error: [INVALID_BASE_URL] Base URL must not include query parameters, fragments, or credentials
+> lookup-certificate 9876543210 --base-url https://crt.sh/#section
+error: [INVALID_BASE_URL] Base URL must not include query parameters, fragments, or credentials
+> lookup-certificate 9876543210 --base-url https://user:pass@crt.sh
+error: [INVALID_BASE_URL] Base URL must not include query parameters, fragments, or credentials
+> ct-log requests
+no requests
