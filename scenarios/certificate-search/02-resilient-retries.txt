@@ -1,0 +1,100 @@
+# CS-3, D7: out-of-range retry count or retry base delay is refused without calling the CT Log API
+> search-certificates example.com --retries -1
+error: [INVALID_ARG] maxRetries must be an integer between 0 and 10
+> search-certificates example.com --retries 11
+error: [INVALID_ARG] maxRetries must be an integer between 0 and 10
+> search-certificates example.com --retry-delay -100
+error: [INVALID_ARG] retryDelayMs must be an integer between 0 and 60000
+> search-certificates example.com --retry-delay 60001
+error: [INVALID_ARG] retryDelayMs must be an integer between 0 and 60000
+> ct-log requests
+no requests
+
+# CS-8, D7: transient HTTP 502 recovers on retry after equal-jitter backoff (1500ms at deterministic 0.5 jitter)
+> reset
+the world is back to its fixtures
+> ct-log fail-next http 502 1
+ct-log will fail the next 1 request with HTTP 502
+> search-certificates example.com
+2 entries
+9876543210 example.com (2025-06-01T00:00:00..2025-09-01T00:00:00) serial=04a1b2c3d4e5f60718293a4b5c6d7e8f
+9876543211 example.com (2025-11-01T00:00:00..2026-06-30T23:59:59) serial=0f1e2d3c4b5a69788796a5b4c3d2e1f0
+> clock
+2026-01-05T09:00:01.500Z
+> ct-log requests
+https://crt.sh/?q=example.com&output=json
+https://crt.sh/?q=example.com&output=json
+
+# CS-8, D7: persistent transient HTTP 429 retries 3 times (1500ms + 3000ms + 6000ms = 10.5s) then fails with SERVER_ERROR
+> reset
+the world is back to its fixtures
+> ct-log fail-next http 429 4
+ct-log will fail the next 4 requests with HTTP 429
+> search-certificates example.com
+error: [SERVER_ERROR] CT Log API returned HTTP 429 (upstream overloaded or rate-limited; retry shortly)
+> clock
+2026-01-05T09:00:10.500Z
+> ct-log requests
+https://crt.sh/?q=example.com&output=json
+https://crt.sh/?q=example.com&output=json
+https://crt.sh/?q=example.com&output=json
+https://crt.sh/?q=example.com&output=json
+
+# CS-8, D7: timeout retries until configured retry limit is exhausted
+> reset
+the world is back to its fixtures
+> ct-log fail-next timeout 2
+ct-log will fail the next 2 requests with timeout
+> search-certificates example.com --retries 1 --retry-delay 1000
+error: [NETWORK_ERROR] Network error: request timed out after 30000ms
+> clock
+2026-01-05T09:00:00.750Z
+> ct-log requests
+https://crt.sh/?q=example.com&output=json
+https://crt.sh/?q=example.com&output=json
+
+# CS-8, D7: zero retries disables retrying on both network and transient HTTP errors without sleeping
+> reset
+the world is back to its fixtures
+> ct-log fail-next network 1
+ct-log will fail the next 1 request with network error
+> search-certificates example.com --retries 0
+error: [NETWORK_ERROR] Network error: simulated network failure
+> ct-log fail-next http 503 1
+ct-log will fail the next 1 request with HTTP 503
+> search-certificates example.com --retries 0
+error: [SERVER_ERROR] CT Log API returned HTTP 503 (upstream overloaded or rate-limited; retry shortly)
+> clock
+2026-01-05T09:00:00.000Z
+> ct-log requests
+https://crt.sh/?q=example.com&output=json
+https://crt.sh/?q=example.com&output=json
+
+# CS-9, D7: non-retryable HTTP 404 fails immediately without retrying
+> reset
+the world is back to its fixtures
+> ct-log fail-next http 404 1
+ct-log will fail the next 1 request with HTTP 404
+> search-certificates example.com
+error: [HTTP_ERROR] CT Log API returned HTTP 404
+> clock
+2026-01-05T09:00:00.000Z
+> ct-log requests
+https://crt.sh/?q=example.com&output=json
+
+# CS-9, D7: malformed JSON and schema mismatch fail immediately without retrying
+> reset
+the world is back to its fixtures
+> ct-log raw-body bad-json.example <html>gateway</html>
+ct-log will return a raw body for bad-json.example
+> search-certificates bad-json.example
+error: [PARSE_ERROR] Invalid JSON response from CT Log API
+> ct-log raw-body bad-schema.example {"unexpected":true}
+ct-log will return a raw body for bad-schema.example
+> search-certificates bad-schema.example
+error: [VALIDATION_ERROR] Schema validation failed: root: Invalid input: expected array, received object
+> clock
+2026-01-05T09:00:00.000Z
+> ct-log requests
+https://crt.sh/?q=bad-json.example&output=json
+https://crt.sh/?q=bad-schema.example&output=json

@@ -1,0 +1,55 @@
+# CS-10, D12, I5: deduplicating Certificate Entries keeps only the first occurrence per serial number in original order
+> search-certificates dupes.example
+3 entries
+7001 first.dupes.example (2025-06-01T00:00:00..2026-06-01T00:00:00) serial=aaaa1111
+7002 second.dupes.example (2025-07-01T00:00:00..2026-07-01T00:00:00) serial=bbbb2222
+7003 duplicate.dupes.example (2025-08-01T00:00:00..2026-08-01T00:00:00) serial=aaaa1111
+> search-certificates dupes.example --dedupe
+2 entries
+7001 first.dupes.example (2025-06-01T00:00:00..2026-06-01T00:00:00) serial=aaaa1111
+7002 second.dupes.example (2025-07-01T00:00:00..2026-07-01T00:00:00) serial=bbbb2222
+
+# CS-11, D6, D12, D18, I4: find-subdomains runs a wildcard search and derives sorted unique lowercase Subdomains preserving wildcards
+> reset
+the world is back to its fixtures
+> find-subdomains EXAMPLE.COM
+4 subdomains
+*.example.com
+example.com
+mail.example.com
+www.example.com
+> find-subdomains *.example.com
+4 subdomains
+*.example.com
+example.com
+mail.example.com
+www.example.com
+> ct-log requests
+https://crt.sh/?q=%25.example.com&output=json
+https://crt.sh/?q=%25.example.com&output=json
+
+# CS-11, D12: find-subdomains supports excluding expired certificates and zero-match domains
+> reset
+the world is back to its fixtures
+> find-subdomains example.com --exclude-expired
+3 subdomains
+*.example.com
+example.com
+mail.example.com
+> find-subdomains no-certs.example
+0 subdomains
+> ct-log requests
+https://crt.sh/?q=%25.example.com&output=json&exclude=expired
+https://crt.sh/?q=%25.no-certs.example&output=json
+
+# CS-11, D6, I1: find-subdomains refuses invalid Domains and invalid base URLs before calling the CT Log API
+> reset
+the world is back to its fixtures
+> find-subdomains localhost
+error: [INVALID_DOMAIN] Invalid domain: localhost (must contain at least one dot)
+> find-subdomains bad!domain.com
+error: [INVALID_DOMAIN] Invalid domain: bad!domain.com (contains invalid characters)
+> find-subdomains example.com --base-url http://crt.sh
+error: [INVALID_BASE_URL] Base URL must use https:// (http:// is allowed only for localhost or 127.0.0.1)
+> ct-log requests
+no requests

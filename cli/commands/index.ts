@@ -1,0 +1,15 @@
+import type { Command } from '../command.ts';
+import { findSubdomains, searchCertificates } from './certificates.ts';
+import { clock } from './clock.ts';
+import { ctLog } from './ct-log.ts';
+
+/**
+ * Every harness command, by the name you type. Each context's domain commands live in `./<context>.ts`, and each
+ * external system's world commands in `./<system>.ts`. `help` and `reset` belong to the session.
+ */
+export const commands: Readonly<Record<string, Command>> = {
+  'search-certificates': searchCertificates,
+  'find-subdomains': findSubdomains,
+  clock,
+  'ct-log': ctLog,
+};

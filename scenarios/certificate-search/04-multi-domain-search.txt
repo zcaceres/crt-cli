@@ -1,0 +1,61 @@
+# CS-12, D7, D15: multi-domain search normalizes and deduplicates Domains and paces consecutive requests by 1500ms
+> search-certificates EXAMPLE.COM example.org example.com
+domain example.com: 2 entries
+9876543210 example.com (2025-06-01T00:00:00..2025-09-01T00:00:00) serial=04a1b2c3d4e5f60718293a4b5c6d7e8f
+9876543211 example.com (2025-11-01T00:00:00..2026-06-30T23:59:59) serial=0f1e2d3c4b5a69788796a5b4c3d2e1f0
+domain example.org: 2 entries
+1122334455 example.org (2025-07-01T00:00:00..2025-10-01T00:00:00) serial=deadbeef01234567890abcdef0123456
+1122334456 www.example.org (2025-07-10T00:00:00..2026-07-10T23:59:59) serial=cafebabe98765432100fedcba9876543
+> clock
+2026-01-05T09:00:01.500Z
+> ct-log requests
+https://crt.sh/?q=example.com&output=json
+https://crt.sh/?q=example.org&output=json
+
+# CS-12, D7, D14, I1: multi-domain search isolates invalid Domains without querying them or blocking valid Domains
+> reset
+the world is back to its fixtures
+> search-certificates example.com localhost bad!domain.com example.org
+domain example.com: 2 entries
+9876543210 example.com (2025-06-01T00:00:00..2025-09-01T00:00:00) serial=04a1b2c3d4e5f60718293a4b5c6d7e8f
+9876543211 example.com (2025-11-01T00:00:00..2026-06-30T23:59:59) serial=0f1e2d3c4b5a69788796a5b4c3d2e1f0
+domain example.org: 2 entries
+1122334455 example.org (2025-07-01T00:00:00..2025-10-01T00:00:00) serial=deadbeef01234567890abcdef0123456
+1122334456 www.example.org (2025-07-10T00:00:00..2026-07-10T23:59:59) serial=cafebabe98765432100fedcba9876543
+domain localhost: error [INVALID_DOMAIN] Invalid domain: localhost (must contain at least one dot)
+domain bad!domain.com: error [INVALID_DOMAIN] Invalid domain: bad!domain.com (contains invalid characters)
+> clock
+2026-01-05T09:00:01.500Z
+> ct-log requests
+https://crt.sh/?q=example.com&output=json
+https://crt.sh/?q=example.org&output=json
+
+# CS-12, D7: multi-domain search isolates upstream failures per Domain without aborting remaining Domains
+> reset
+the world is back to its fixtures
+> ct-log fail-next http 404 1
+ct-log will fail the next 1 request with HTTP 404
+> search-certificates example.com example.org
+domain example.org: 2 entries
+1122334455 example.org (2025-07-01T00:00:00..2025-10-01T00:00:00) serial=deadbeef01234567890abcdef0123456
+1122334456 www.example.org (2025-07-10T00:00:00..2026-07-10T23:59:59) serial=cafebabe98765432100fedcba9876543
+domain example.com: error [HTTP_ERROR] CT Log API returned HTTP 404
+> clock
+2026-01-05T09:00:01.500Z
+> ct-log requests
+https://crt.sh/?q=example.com&output=json
+https://crt.sh/?q=example.org&output=json
+
+# CS-12, D14, D19, I2: empty batch returns empty Multi-Domain Result with no requests; request-level errors fail upfront
+> reset
+the world is back to its fixtures
+> search-certificates --batch
+0 domains
+> search-certificates example.com example.org --base-url http://crt.sh
+error: [INVALID_BASE_URL] Base URL must use https:// (http:// is allowed only for localhost or 127.0.0.1)
+> search-certificates example.com example.org --retries 11
+error: [INVALID_ARG] maxRetries must be an integer between 0 and 10
+> clock
+2026-01-05T09:00:00.000Z
+> ct-log requests
+no requests
