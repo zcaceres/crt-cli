@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { err, ok } from '../shared/types.ts';
-import type { CtLogSearchPort, SearchPorts } from './ports.ts';
-import { findSubdomains, searchCertificates, searchMultiDomainCertificates } from './runner.ts';
+import { CertificateId, err, ok } from '../shared/types.ts';
+import type { CertificatePorts, CtLogApiPort } from './ports.ts';
+import { findSubdomains, lookupCertificate, searchCertificates, searchMultiDomainCertificates } from './runner.ts';
 
-const makePorts = (ctLogApi: CtLogSearchPort): { readonly ports: SearchPorts; readonly sleeps: number[] } => {
+const makePorts = (ctLogApi: CtLogApiPort): { readonly ports: CertificatePorts; readonly sleeps: number[] } => {
   const sleeps: number[] = [];
   return {
     sleeps,
@@ -462,5 +462,233 @@ describe('searchMultiDomainCertificates (CS-12, D7, D14, D15, D19, I1, I2)', () 
         message: 'CT Log API returned HTTP 404',
       });
     }
+  });
+});
+
+describe('lookupCertificate (CL-1..CL-9, D3, D4, D7, D11, D20..D23, I1..I3)', () => {
+  const validPem =
+    '-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\n-----END CERTIFICATE-----';
+
+  it('never calls the CT Log API port when Certificate ID or Base URL fails validation (I1, I2)', async () => {
+    const requested: string[] = [];
+    const { ports, sleeps } = makePorts(async (url) => {
+      requested.push(url);
+      return ok({ status: 200, body: validPem });
+    });
+
+    for (const badId of ['', '0', '-5', '0123', 'abc', '9007199254740992', 0, -1, 1.5]) {
+      const result = await lookupCertificate(ports, badId);
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error.code).toBe('INVALID_CERT_ID');
+    }
+
+    for (const badBase of ['http://crt.sh', 'https://crt.sh/?foo=bar', 'https://crt.sh/#s', 'https://u:p@crt.sh']) {
+      const result = await lookupCertificate(ports, 9876543210, { baseUrl: badBase });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error.code).toBe('INVALID_BASE_URL');
+    }
+
+    expect(requested).toEqual([]);
+    expect(sleeps).toEqual([]);
+  });
+
+  it('fetches PEM from ?id=<id>&opt=pem with the 30s timeout and returns the Certificate envelope (D3, D4, D21)', async () => {
+    const calls: Array<{ readonly url: string; readonly timeoutMs: number }> = [];
+    const { ports } = makePorts(async (url, timeoutMs) => {
+      calls.push({ url, timeoutMs });
+      return ok({ status: 200, body: validPem });
+    });
+
+    const defaultResult = await lookupCertificate(ports, '  9876543210 ');
+    expect(defaultResult).toEqual({
+      ok: true,
+      value: {
+        id: CertificateId(9876543210),
+        url: 'https://crt.sh/?id=9876543210',
+        pem: validPem,
+      },
+    });
+
+    const mirrorResult = await lookupCertificate(ports, 9876543210, { baseUrl: 'https://ctlogs.dev/mirror' });
+    expect(mirrorResult).toEqual({
+      ok: true,
+      value: {
+        id: CertificateId(9876543210),
+        url: 'https://ctlogs.dev/mirror?id=9876543210',
+        pem: validPem,
+      },
+    });
+
+    expect(calls).toEqual([
+      { url: 'https://crt.sh/?id=9876543210&opt=pem', timeoutMs: 30_000 },
+      { url: 'https://ctlogs.dev/mirror?id=9876543210&opt=pem', timeoutMs: 30_000 },
+    ]);
+  });
+
+  it('normalizes CRLF line endings and outer whitespace in PEM responses (CL-5, D23, I3)', async () => {
+    const { ports } = makePorts(async () =>
+      ok({
+        status: 200,
+        body: '  \r\n-----BEGIN CERTIFICATE-----\r\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\r\nAQAB\r\n-----END CERTIFICATE-----\r\n ',
+      }),
+    );
+
+    const result = await lookupCertificate(ports, 9876543211);
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        id: CertificateId(9876543211),
+        url: 'https://crt.sh/?id=9876543211',
+        pem: '-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\nAQAB\n-----END CERTIFICATE-----',
+      },
+    });
+  });
+
+  it('refuses out-of-range retry settings before calling the CT Log API (CL-3, D7)', async () => {
+    const requested: string[] = [];
+    const { ports, sleeps } = makePorts(async (url) => {
+      requested.push(url);
+      return ok({ status: 200, body: validPem });
+    });
+
+    for (const opts of [{ maxRetries: -1 }, { maxRetries: 11 }, { retryDelayMs: -1 }, { retryDelayMs: 60_001 }]) {
+      const result = await lookupCertificate(ports, 9876543210, opts);
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error.code).toBe('INVALID_ARG');
+    }
+
+    expect(requested).toEqual([]);
+    expect(sleeps).toEqual([]);
+  });
+
+  it('retries transient HTTP failures and succeeds when a subsequent attempt recovers (CL-8, D7)', async () => {
+    let attempts = 0;
+    const { ports, sleeps } = makePorts(async () => {
+      attempts++;
+      if (attempts === 1) return ok({ status: 502, body: 'Bad Gateway' });
+      return ok({ status: 200, body: validPem });
+    });
+
+    const result = await lookupCertificate(ports, 9876543210);
+    expect(result).toEqual({
+      ok: true,
+      value: { id: CertificateId(9876543210), url: 'https://crt.sh/?id=9876543210', pem: validPem },
+    });
+    expect(attempts).toBe(2);
+    expect(sleeps).toEqual([1500]);
+  });
+
+  for (const status of [429, 502, 503, 504]) {
+    it(`exhausts retries on persistent HTTP ${status} and returns SERVER_ERROR (CL-8, D7)`, async () => {
+      let attempts = 0;
+      const { ports, sleeps } = makePorts(async () => {
+        attempts++;
+        return ok({ status, body: 'overloaded' });
+      });
+
+      const result = await lookupCertificate(ports, 9876543210);
+      expect(result).toEqual({
+        ok: false,
+        error: {
+          code: 'SERVER_ERROR',
+          message: `CT Log API returned HTTP ${status} (upstream overloaded or rate-limited; retry shortly)`,
+        },
+      });
+      expect(attempts).toBe(4);
+      expect(sleeps).toEqual([1500, 3000, 6000]);
+    });
+  }
+
+  it('retries network and timeout errors up to maxRetries and supports maxRetries=0 (CL-8, D7)', async () => {
+    let timeoutAttempts = 0;
+    const timeoutHarness = makePorts(async (_url, timeoutMs) => {
+      timeoutAttempts++;
+      return err({ kind: 'timeout', timeoutMs });
+    });
+    expect(await lookupCertificate(timeoutHarness.ports, 9876543210, { maxRetries: 1, retryDelayMs: 1000 })).toEqual({
+      ok: false,
+      error: { code: 'NETWORK_ERROR', message: 'Network error: request timed out after 30000ms' },
+    });
+    expect(timeoutAttempts).toBe(2);
+    expect(timeoutHarness.sleeps).toEqual([750]);
+
+    let netAttempts = 0;
+    const netHarness = makePorts(async () => {
+      netAttempts++;
+      return err({ kind: 'network', message: 'connection reset' });
+    });
+    expect(await lookupCertificate(netHarness.ports, 9876543210, { maxRetries: 1, retryDelayMs: 1000 })).toEqual({
+      ok: false,
+      error: { code: 'NETWORK_ERROR', message: 'Network error: connection reset' },
+    });
+    expect(netAttempts).toBe(2);
+    expect(netHarness.sleeps).toEqual([750]);
+
+    let zeroRetryAttempts = 0;
+    const zeroRetryHarness = makePorts(async () => {
+      zeroRetryAttempts++;
+      return ok({ status: 503, body: 'Service Unavailable' });
+    });
+    expect(await lookupCertificate(zeroRetryHarness.ports, 9876543210, { maxRetries: 0 })).toEqual({
+      ok: false,
+      error: {
+        code: 'SERVER_ERROR',
+        message: 'CT Log API returned HTTP 503 (upstream overloaded or rate-limited; retry shortly)',
+      },
+    });
+    expect(zeroRetryAttempts).toBe(1);
+    expect(zeroRetryHarness.sleeps).toEqual([]);
+  });
+
+  it('fails immediately without retrying on NOT_FOUND, PARSE_ERROR, and non-retryable HTTP errors (CL-6, CL-7, CL-9, D7, D11, D22, D23, I3)', async () => {
+    for (const response of [
+      { status: 404, body: 'Not Found' },
+      { status: 200, body: '   ' },
+      { status: 200, body: '<!DOCTYPE html><html><body>Not found</body></html>' },
+    ]) {
+      let attempts = 0;
+      const harness = makePorts(async () => {
+        attempts++;
+        return ok(response);
+      });
+      expect(await lookupCertificate(harness.ports, 9876543210)).toEqual({
+        ok: false,
+        error: { code: 'NOT_FOUND', message: 'Certificate not found' },
+      });
+      expect(attempts).toBe(1);
+      expect(harness.sleeps).toEqual([]);
+    }
+
+    for (const badBody of [
+      'Certificate not found',
+      '-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----',
+      '-----BEGIN CERTIFICATE-----\nnot*valid*base64!\n-----END CERTIFICATE-----',
+      `prefix\n${validPem}`,
+      `${validPem}\n${validPem}`,
+    ]) {
+      let attempts = 0;
+      const harness = makePorts(async () => {
+        attempts++;
+        return ok({ status: 200, body: badBody });
+      });
+      expect(await lookupCertificate(harness.ports, 9876543210)).toEqual({
+        ok: false,
+        error: { code: 'PARSE_ERROR', message: 'Invalid PEM certificate response from CT Log API' },
+      });
+      expect(attempts).toBe(1);
+      expect(harness.sleeps).toEqual([]);
+    }
+
+    let httpAttempts = 0;
+    const httpHarness = makePorts(async () => {
+      httpAttempts++;
+      return ok({ status: 500, body: 'Internal Server Error' });
+    });
+    expect(await lookupCertificate(httpHarness.ports, 9876543210)).toEqual({
+      ok: false,
+      error: { code: 'HTTP_ERROR', message: 'CT Log API returned HTTP 500' },
+    });
+    expect(httpAttempts).toBe(1);
+    expect(httpHarness.sleeps).toEqual([]);
   });
 });

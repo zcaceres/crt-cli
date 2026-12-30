@@ -45,6 +45,33 @@ export type SearchError = {
   readonly message: string;
 };
 
+export type LookupErrorCode =
+  | 'INVALID_CERT_ID'
+  | 'INVALID_BASE_URL'
+  | 'INVALID_ARG'
+  | 'NOT_FOUND'
+  | 'PARSE_ERROR'
+  | 'HTTP_ERROR'
+  | 'SERVER_ERROR'
+  | 'NETWORK_ERROR';
+
+export type LookupError = {
+  readonly code: LookupErrorCode;
+  readonly message: string;
+};
+
+export type Certificate = {
+  readonly id: CertificateId;
+  readonly url: string;
+  readonly pem: string;
+};
+
+export type LookupCertificateRequestOptions = {
+  readonly baseUrl?: string;
+  readonly maxRetries?: number;
+  readonly retryDelayMs?: number;
+};
+
 export type RetryPolicy = {
   readonly maxRetries: number;
   readonly baseDelayMs: number;

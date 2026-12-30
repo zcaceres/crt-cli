@@ -9,7 +9,7 @@ the system; git commit history tracks how rules changed (`git log --grep D7`). N
 Each journey's user-visible behavior lives in its acceptance criteria, which reference the rules below:
 
 - **Certificate Search:** core single- and multi-domain `search certificates` and `find subdomains` domain logic, input and base-URL validation, CT Log API integration with retry and pacing, serial-number deduplication, and Subdomain extraction ([acceptance criteria](docs/journeys/certificate-search/acceptance-criteria.md)).
-- **Certificate Lookup:** core `lookup certificate` by Certificate ID, PEM retrieval from the CT Log API with retry handling, strict PEM validation, and structured envelope output *(planned)*.
+- **Certificate Lookup:** core `lookup certificate` by Certificate ID, PEM retrieval from the CT Log API with retry handling, strict PEM validation, and structured envelope output ([acceptance criteria](docs/journeys/certificate-lookup/acceptance-criteria.md)).
 - **CLI Interface:** Operator-facing `crt` CLI commands (`search`, `subdomains`, `cert`), output formatters (`json`, `table`, `csv`, `subdomains`, `pem`), `--base-url` and `CRT_BASE_URL` configuration, `--describe`, structured `stderr` errors, and exit codes *(planned)*.
 - **MCP Server:** Agent-facing `crt-mcp` stdio MCP server exposing `search_certificates`, `find_subdomains`, and `lookup_cert` with uniform validation and structured MCP errors *(planned)*.
 - **Library API:** Library Consumer-facing TypeScript exports providing `Result`-returning operations, formatters, Zod schemas, types, and `createServer` *(planned)*.
@@ -44,7 +44,7 @@ nouns as *(derived)* and explain how they are calculated; derived nouns are neve
 ### Nouns
 
 - **Certificate Entry:** one Certificate Transparency log record returned by the CT Log API for a domain search, containing issuer details, common name, name values, certificate ID, timestamps, serial number, and result count.
-- **Certificate:** a certificate fetched by its crt.sh ID from the CT Log API, represented as a structured envelope containing its ID, source URL, and raw PEM document (D3, D4).
+- **Certificate:** a certificate fetched by its Certificate ID from the CT Log API, represented as a structured envelope containing its Certificate ID, human-readable certificate detail URL, and validated PEM document (D3, D4, D21, D23).
 - **Domain:** a validated domain name or wildcard pattern targeted by a certificate search or subdomain lookup (D6).
 - **Base URL:** a validated CT Log API endpoint URL defaulting to `https://crt.sh/` and allowing an optional path prefix, restricted to HTTPS or loopback HTTP without query parameters, fragments, or credentials (D2, D8, D16, I2).
 - **Certificate ID:** a validated positive safe integer identifying a specific certificate on the CT Log API (D6).
@@ -82,8 +82,8 @@ behavior rather than as a `D#`.
 
 ### Certificate lookup
 
-- Callers can `lookup certificate` by a validated positive safe-integer Certificate ID, fetching the certificate PEM from `?id=<id>&opt=pem` on the configured CT Log API (D2, D3, D6).
-- `lookup certificate` validates that the response contains a well-formed `-----BEGIN CERTIFICATE-----` to `-----END CERTIFICATE-----` PEM block, returning a structured `{ id, url, pem }` Certificate envelope on success, `NOT_FOUND` on empty or HTML not-found responses, and `PARSE_ERROR` on unexpected non-PEM text (D4, D11).
+- Callers can `lookup certificate` by a validated positive safe-integer Certificate ID (string or number, trimmed, with no leading zeros), failing with `INVALID_CERT_ID` before any network request when invalid, and fetching the certificate PEM from `?id=<id>&opt=pem` on the configured CT Log API (D2, D3, D6, D20).
+- `lookup certificate` requires a single well-formed `-----BEGIN CERTIFICATE-----` to `-----END CERTIFICATE-----` PEM block with non-empty valid base64 payload lines and no extra text, normalizes line endings to trimmed LF, and returns a structured `{ id, url, pem }` Certificate envelope whose `url` is `<baseUrl>?id=<id>`; HTTP `404` and empty or HTML HTTP 200 bodies return `NOT_FOUND`, and other non-PEM or malformed payloads return `PARSE_ERROR` (D4, D11, D21, D22, D23).
 
 ### Validation, resilience, and base URL configuration
 
@@ -206,6 +206,22 @@ question is resolved.
 ### D19. Empty batch in core multi-domain search
 
 - **Decided (2026-12-29):** Calling core multi-domain certificate search with an empty list of Domains returns an empty Multi-Domain Result without issuing any CT Log API requests. The CLI and MCP surfaces still require callers to supply at least one Domain.
+
+### D20. Certificate ID parsing and error code
+
+- **Decided (2026-12-30):** `lookup certificate` accepts either a string or a number as a Certificate ID. String inputs are trimmed of surrounding whitespace and must contain only base-10 digits representing a canonical positive safe integer (`1` through `Number.MAX_SAFE_INTEGER`) without leading zeros; numeric inputs must be positive safe integers. Invalid Certificate IDs fail before any network request with the `INVALID_CERT_ID` error code (preserving I1).
+
+### D21. Certificate envelope URL
+
+- **Decided (2026-12-30):** While `lookup certificate` fetches PEM data from `<baseUrl>?id=<id>&opt=pem` (D3), the `url` field in the returned `{ id, url, pem }` Certificate envelope uses the human-readable certificate detail URL `<baseUrl>?id=<id>` on the configured Base URL (preserving legacy `url` parity alongside the raw PEM text in D4).
+
+### D22. HTTP 404 mapped to NOT_FOUND on certificate lookup
+
+- **Decided (2026-12-30):** When the CT Log API or a compatible mirror returns HTTP `404` for `lookup certificate`, `crt-cli` fails immediately without retrying and reports `NOT_FOUND`, matching the error code used for empty or HTML HTTP 200 not-found responses (D7, D11).
+
+### D23. Strict single-block PEM validation and LF normalization
+
+- **Decided (2026-12-30):** `lookup certificate` requires the response body (ignoring leading and trailing whitespace) to consist of exactly one `-----BEGIN CERTIFICATE-----` to `-----END CERTIFICATE-----` block containing non-empty valid base64 payload lines with no extra text or additional PEM blocks, and normalizes line endings to trimmed LF (`\n`). Malformed, empty-body, extra-text, or multi-block responses fail immediately with `PARSE_ERROR` (refining D11 and enforcing I3).
 
 ## Undecided Questions
 
