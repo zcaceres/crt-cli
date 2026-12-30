@@ -19,7 +19,7 @@ describe('createHttpCtLogApi unit behavior (CI-5, D2, D3, D7)', () => {
 
   it('returns non-2xx HTTP responses without throwing so callers apply retry/error rules', async () => {
     const api = createHttpCtLogApi(async () => new Response('Bad Gateway', { status: 502 }));
-    expect(await api('https://crt.sh/?id=1&opt=pem', 30_000)).toEqual({
+    expect(await api('https://crt.sh/?d=1', 30_000)).toEqual({
       ok: true,
       value: { status: 502, body: 'Bad Gateway' },
     });

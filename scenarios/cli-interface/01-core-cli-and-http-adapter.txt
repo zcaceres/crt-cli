@@ -18,6 +18,26 @@ out: ]
 > ct-log requests
 https://crt.sh/?q=example.com&output=json&exclude=expired
 
+# CI-3, D29: crt search normalizes omitted entry_timestamp to null in JSON output
+> ct-log raw-body omitted-ts.example [{"issuer_ca_id":409703,"issuer_name":"C=NL, O=eMudhra BV","common_name":"omitted-ts.example","name_value":"omitted-ts.example","id":30003111654,"not_before":"2026-10-20T21:19:03","not_after":"2027-08-01T21:19:03","serial_number":"298e86054c63f655","result_count":2}]
+ct-log will return a raw body for omitted-ts.example
+> crt search omitted-ts.example
+exit 0
+out: [
+out:   {
+out:     "issuer_ca_id": 409703,
+out:     "issuer_name": "C=NL, O=eMudhra BV",
+out:     "common_name": "omitted-ts.example",
+out:     "name_value": "omitted-ts.example",
+out:     "id": 30003111654,
+out:     "entry_timestamp": null,
+out:     "not_before": "2026-10-20T21:19:03",
+out:     "not_after": "2027-08-01T21:19:03",
+out:     "serial_number": "298e86054c63f655",
+out:     "result_count": 2
+out:   }
+out: ]
+
 # CI-3, D12, D18, D26, I4: crt subdomains prints sorted unique lowercase Subdomains or empty message
 > reset
 the world is back to its fixtures
@@ -50,8 +70,8 @@ out: MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
 out: AQAB
 out: -----END CERTIFICATE-----
 > ct-log requests
-https://crt.sh/?id=9876543210&opt=pem
-https://crt.sh/?id=9876543211&opt=pem
+https://crt.sh/?d=9876543210
+https://crt.sh/?d=9876543211
 
 # CI-2, D8, D16, D25, I2: Base URL precedence (subcommand flag > global flag > non-blank CRT_BASE_URL > default)
 > reset
@@ -81,10 +101,10 @@ out: -----BEGIN CERTIFICATE-----
 out: MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
 out: -----END CERTIFICATE-----
 > ct-log requests
-https://env.example/ct?id=9876543210&opt=pem
-https://global.example/ct?id=9876543210&opt=pem
-https://sub.example/ct?id=9876543210&opt=pem
-https://crt.sh/?id=9876543210&opt=pem
+https://env.example/ct?d=9876543210
+https://global.example/ct?d=9876543210
+https://sub.example/ct?d=9876543210
+https://crt.sh/?d=9876543210
 
 # CI-1, CI-2, CI-10, D6, D8, D13, D20, D28, I1, I2: CLI parse errors and validation refusals write JSON to stderr and exit 1 without calling CT Log API
 > reset

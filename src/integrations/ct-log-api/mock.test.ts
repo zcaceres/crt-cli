@@ -83,31 +83,32 @@ describe('CT Log API mock', () => {
     const clock = createClockMock();
     const ctLog = createCtLogApiMock(clock.now);
 
-    const first = await ctLog.fetchCertificate('https://crt.sh/?id=9876543210&opt=pem', 30_000);
+    const first = await ctLog.fetchCertificate('https://crt.sh/?d=9876543210', 30_000);
     expect(first.ok).toBe(true);
     if (first.ok) {
       expect(first.value.status).toBe(200);
       expect(first.value.body).toContain('-----BEGIN CERTIFICATE-----');
     }
 
-    const crlf = await ctLog.fetchCertificate('https://crt.sh/?id=9876543211&opt=pem', 30_000);
+    const crlf = await ctLog.fetchCertificate('https://crt.sh/?d=9876543211', 30_000);
     expect(crlf.ok).toBe(true);
     if (crlf.ok) {
       expect(crlf.value.status).toBe(200);
       expect(crlf.value.body).toContain('\r\n');
     }
 
-    const missing = await ctLog.fetchCertificate('https://crt.sh/?id=999999999&opt=pem', 30_000);
+    const missing = await ctLog.fetchCertificate('https://crt.sh/?d=999999999', 30_000);
     expect(missing).toEqual({ ok: true, value: { status: 200, body: '' } });
 
     expect(ctLog.requests()).toEqual([
-      'https://crt.sh/?id=9876543210&opt=pem',
-      'https://crt.sh/?id=9876543211&opt=pem',
-      'https://crt.sh/?id=999999999&opt=pem',
+      'https://crt.sh/?d=9876543210',
+      'https://crt.sh/?d=9876543211',
+      'https://crt.sh/?d=999999999',
     ]);
 
-    await expect(ctLog.fetchCertificate('https://crt.sh/?id=9876543210', 30_000)).rejects.toThrow(/opt=pem/);
-    await expect(ctLog.fetchCertificate('https://crt.sh/?opt=pem', 30_000)).rejects.toThrow(/id/);
+    await expect(ctLog.fetchCertificate('https://crt.sh/?id=9876543210&opt=pem', 30_000)).rejects.toThrow(/"d"/);
+    await expect(ctLog.fetchCertificate('https://crt.sh/?d=0', 30_000)).rejects.toThrow(/"d"/);
+    await expect(ctLog.fetchCertificate('https://crt.sh/?d=9876543210&opt=pem', 30_000)).rejects.toThrow(/unexpected/);
   });
 
   it('supports certificate empty-body, raw-body, and FIFO fault overrides on fetchCertificate', async () => {
@@ -115,19 +116,19 @@ describe('CT Log API mock', () => {
     const ctLog = createCtLogApiMock(clock.now);
 
     ctLog.setCertEmptyBody('9876543210');
-    expect(await ctLog.fetchCertificate('https://crt.sh/?id=9876543210&opt=pem', 30_000)).toEqual({
+    expect(await ctLog.fetchCertificate('https://crt.sh/?d=9876543210', 30_000)).toEqual({
       ok: true,
       value: { status: 200, body: '   ' },
     });
 
     ctLog.setCertRawBody('9876543210', '<html>Not found</html>');
-    expect(await ctLog.fetchCertificate('https://crt.sh/?id=9876543210&opt=pem', 30_000)).toEqual({
+    expect(await ctLog.fetchCertificate('https://crt.sh/?d=9876543210', 30_000)).toEqual({
       ok: true,
       value: { status: 200, body: '<html>Not found</html>' },
     });
 
     ctLog.failNext({ kind: 'http', status: 502 }, 1);
-    expect(await ctLog.fetchCertificate('https://crt.sh/?id=9876543210&opt=pem', 30_000)).toEqual({
+    expect(await ctLog.fetchCertificate('https://crt.sh/?d=9876543210', 30_000)).toEqual({
       ok: true,
       value: { status: 502, body: 'HTTP 502' },
     });

@@ -117,6 +117,12 @@ Scenario: Searching a Domain returns its Certificate Entries from the default CT
   Then the request targets the default CT Log API
   And all matching Certificate Entries are returned
 
+@CS-4 @D29
+Scenario: Searching a Domain accepts Certificate Entries that omit entry_timestamp
+  Given the CT Log API returns Certificate Entries without an entry_timestamp field
+  When the caller runs search certificates for that Domain
+  Then the matching Certificate Entries are returned with entry_timestamp normalized to null
+
 @CS-5 @D18
 Scenario: Wildcard search queries subdomains for a plain Domain
   Given the CT Log API holds subdomain Certificate Entries for a Domain
