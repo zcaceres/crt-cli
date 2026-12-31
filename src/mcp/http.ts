@@ -1,6 +1,6 @@
 import { createServer as createNodeHttpServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
-import pkg from '../../package.json' with { type: 'json' };
+import { PACKAGE_VERSION } from '../runtime/version.ts';
 import { err, ok, type Result } from '../shared/types.ts';
 import type { HttpTransportConfig } from './config.ts';
 import { createServer } from './server.ts';
@@ -134,7 +134,7 @@ export const handleStreamableHttpRequest = async (
     if (request.method !== 'GET') {
       return jsonResponse(405, { error: 'Method Not Allowed' }, { allow: 'GET' });
     }
-    return jsonResponse(200, { status: 'ok', name: 'crt-cli', version: pkg.version });
+    return jsonResponse(200, { status: 'ok', name: 'crt-cli', version: PACKAGE_VERSION });
   }
 
   if (pathname === '/mcp') {

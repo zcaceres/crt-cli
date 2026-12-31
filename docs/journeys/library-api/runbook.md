@@ -31,6 +31,6 @@ bun run test:integration    # live loopback HTTP, CLI, MCP, and library integrat
 
 ### Live Node and Bun import checks
 
-- [ ] Run an inline Node >= 22.18 script importing `searchCertificates` and `findSubdomains` from `./src/lib.ts` against `example.com` (`excludeExpired: true`, `dedupe: true`) → returns `{ ok: true, value: [...] }` without throwing and with `entry_timestamp` normalized to `null` or string. [LA-4, D9, D10, D29, D38, D42]
+- [ ] Run `bun run build`, then run an inline Node >= 22 script importing `searchCertificates` and `findSubdomains` from `./dist/lib.js` against `example.com` (`excludeExpired: true`, `dedupe: true`) → returns `{ ok: true, value: [...] }` without throwing and with `entry_timestamp` normalized to `null` or string. [LA-4, D9, D10, D29, D38, D42]
 - [ ] Run the same import script under `bun -e` calling `lookupCertificate` with a Certificate ID returned from the search → returns `{ ok: true, value: { id, url, pem } }` containing a valid LF-normalized PEM block. [LA-4, D3, D4, D10, D21, D23, I3]
 - [ ] Run a TypeScript typecheck snippet passing a raw `string` directly to `buildSearchUrl` without calling `parseDomain` first → TypeScript rejects the call at compile time because `Domain` is nominal and no unchecked constructor is exported. [LA-2, D43, I1]

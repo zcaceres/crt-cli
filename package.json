@@ -1,21 +1,55 @@
 {
   "name": "crt-cli",
-  "version": "0.0.0",
-  "private": true,
+  "version": "2.0.0",
+  "description": "Search Certificate Transparency logs via crt.sh as a CLI, MCP server, and TypeScript library",
   "type": "module",
-  "main": "./src/lib.ts",
+  "license": "MIT",
+  "author": "zcaceres (@zachcaceres zach.dev)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zcaceres/crt-cli.git"
+  },
+  "homepage": "https://github.com/zcaceres/crt-cli#readme",
+  "bugs": {
+    "url": "https://github.com/zcaceres/crt-cli/issues"
+  },
+  "keywords": [
+    "crt.sh",
+    "certificate-transparency",
+    "ct-logs",
+    "subdomains",
+    "mcp",
+    "model-context-protocol",
+    "cli",
+    "security"
+  ],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "main": "./dist/lib.js",
+  "types": "./dist/lib.d.ts",
   "exports": {
-    ".": "./src/lib.ts",
-    "./mcp": "./src/mcp/index.ts"
+    ".": {
+      "types": "./dist/lib.d.ts",
+      "import": "./dist/lib.js"
+    },
+    "./mcp": {
+      "types": "./dist/mcp/index.d.ts",
+      "import": "./dist/mcp/index.js"
+    }
   },
   "bin": {
-    "crt": "./src/index.ts",
-    "crt-mcp": "./src/mcp.ts"
+    "crt": "./dist/index.js",
+    "crt-mcp": "./dist/mcp.js"
   },
   "engines": {
-    "node": ">=22.18"
+    "node": ">=22"
   },
   "scripts": {
+    "build": "node --disable-warning=ExperimentalWarning scripts/build.ts",
+    "prepublishOnly": "npm run build",
     "start": "node --disable-warning=ExperimentalWarning src/index.ts",
     "mcp": "node --disable-warning=ExperimentalWarning src/mcp.ts",
     "harness": "node --disable-warning=ExperimentalWarning cli/main.ts",

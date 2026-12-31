@@ -57,7 +57,7 @@ harness commands) with an executable scenario. Each slice has a spec under `spec
 
 ### Done
 
-1. **Core `crt` CLI and real HTTP adapter:** Pure CLI argument parsing for `search`, `subdomains`, and `cert`, `--base-url` / `CRT_BASE_URL` resolution, JSON/PEM/subdomains/error formatters, real `fetch` adapter (`src/integrations/ct-log-api/http.ts`) verified over live loopback HTTP, `src/index.ts` `crt` entrypoint (`package.json` `bin.crt`), and `crt` + `env` harness commands. Covers CI-1, CI-2, CI-3, CI-4, CI-5, and CI-10. ([runbook](runbook.md), `scenarios/cli-interface/01-core-cli-and-http-adapter.txt`)
+1. **Core `crt` CLI and real HTTP adapter:** Pure CLI argument parsing for `search`, `subdomains`, and `cert`, `--base-url` / `CRT_BASE_URL` resolution, JSON/PEM/subdomains/error formatters, real `fetch` adapter (`src/integrations/ct-log-api/http.ts`) verified over live loopback HTTP, `src/index.ts` `crt` CLI entrypoint (compiled to `./dist/index.js` per `D42`), and `crt` + `env` harness commands. Covers CI-1, CI-2, CI-3, CI-4, CI-5, and CI-10. ([runbook](runbook.md), `scenarios/cli-interface/01-core-cli-and-http-adapter.txt`)
 2. **Search formats and multi-domain CLI output:** `table`, RFC 4180 CRLF `csv` (with CR quoting and `fast-check` round-trip property tests), `subdomains` format on `crt search`, multi-domain grouped JSON and sectioned text output (`=== domain ===`), and multi-domain per-domain validation isolation exiting with status 1 on partial or full failure. Covers CI-6 and CI-7. ([runbook](runbook.md), `scenarios/cli-interface/02-formats-and-multi-domain.txt`)
 3. **`describe commands`, help, version, and CLI UX:** `crt --describe` schema advertising all current commands, flags, and `CRT_BASE_URL`, global and per-command `--help`/`-h`, `--version`/`-V`, no-args help/exit 0, flags-only help/exit 1, `--` end-of-flags termination at root and in subcommands, and real `crt` subprocess integration tests. Covers CI-8 and CI-9. ([runbook](runbook.md), `scenarios/cli-interface/03-describe-help-and-ux.txt`)
 
@@ -67,5 +67,4 @@ harness commands) with an executable scenario. Each slice has a spec under `spec
 
 ## Deferred
 
-None for this journey. MCP server (`mcp-server`), published TypeScript library exports (`library-api`), and automated
-standalone binary builds (`release-packaging`) are covered by the remaining `*(planned)*` journeys in `REQUIREMENTS.md`.
+None for this journey.

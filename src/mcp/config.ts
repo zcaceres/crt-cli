@@ -1,4 +1,4 @@
-import pkg from '../../package.json' with { type: 'json' };
+import { PACKAGE_VERSION } from '../runtime/version.ts';
 import { err, ok, type Result } from '../shared/types.ts';
 
 export const DEFAULT_HTTP_HOST = '127.0.0.1';
@@ -163,7 +163,7 @@ export const evaluateMcpCliImmediate = (
     case 'help':
       return { exitCode: 0, stdout: renderMcpHelp(), stderr: '' };
     case 'version':
-      return { exitCode: 0, stdout: pkg.version, stderr: '' };
+      return { exitCode: 0, stdout: PACKAGE_VERSION, stderr: '' };
     case 'stdio':
     case 'http':
       return undefined;

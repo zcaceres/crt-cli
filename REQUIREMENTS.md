@@ -13,7 +13,7 @@ Each journey's user-visible behavior lives in its acceptance criteria, which ref
 - **CLI Interface:** Operator-facing `crt` CLI commands (`search`, `subdomains`, `cert`), output formatters (`json`, `table`, `csv`, `subdomains`, `pem`), `--base-url` and `CRT_BASE_URL` configuration, `--describe`, structured `stderr` errors, and exit codes ([acceptance criteria](docs/journeys/cli-interface/acceptance-criteria.md)).
 - **MCP Server:** Agent-facing `crt-mcp` MCP server (stdio and stateless Streamable HTTP) exposing `search_certificates`, `find_subdomains`, and `lookup_cert` with modern MCP annotations, structured outputs, uniform validation, and structured MCP errors ([acceptance criteria](docs/journeys/mcp-server/acceptance-criteria.md)).
 - **Library API:** Library Consumer-facing TypeScript exports (`crt-cli` and `crt-cli/mcp`) providing zero-config `Result`-returning operations, `createClient`, pure validators and typed URL builders, derivations, formatters, Zod schemas, types, and MCP embedding helpers ([acceptance criteria](docs/journeys/library-api/acceptance-criteria.md)).
-- **Release Packaging:** GitHub Actions CI verification and automated Bun standalone binary builds and releases for Linux, macOS, and Windows *(planned)*.
+- **Release Packaging:** compiled `dist/` npm package (`crt`, `crt-mcp`, `crt-cli`, `crt-cli/mcp`), slim Node 22 non-root Docker image, documentation (`README.md`, `CHANGELOG.md`, `LICENSE`), GitHub Actions CI verification, and version-gated GitHub Releases ([acceptance criteria](docs/journeys/release-packaging/acceptance-criteria.md)).
 
 ## Sources
 
@@ -96,7 +96,7 @@ behavior rather than as a `D#`.
 - The `crt` CLI provides `search`, `subdomains`, `cert`, and `--describe` commands, supporting `json` (default), `table`, RFC 4180 CRLF `csv` (quoting `,`, `"`, `\n`, and `\r`), and `subdomains` output formats for search (preserving legacy empty-result text), and `json` (default) and `pem` output formats for certificate lookup (D1, D4, D12, D26, D27).
 - The `crt` CLI accepts `--base-url` globally or per network command (treating blank `CRT_BASE_URL` as unset), preserves legacy help/version/flags-only/`--` behavior, prints CLI and single-domain errors as JSON `{ error, code }` to `stderr` with exit 1, and prints multi-domain grouped results and per-domain errors (including `INVALID_DOMAIN`) to `stdout` with exit 1 whenever any domain failed (D8, D13, D14, D24, D25, D28).
 - The `crt-mcp` MCP server supports both stdio (default) and stateless Streamable HTTP transports (`--http` or `MCP_TRANSPORT=http`, defaulting to `127.0.0.1:3000` at `/mcp` with loopback `Host`/`Origin` checks and `GET /health`), identifies itself as `crt-cli`, and exposes `search_certificates`, `find_subdomains`, and `lookup_cert` with strict flat input schemas, complete read-only/open-world tool annotations, flat cross-vendor `outputSchema` + `structuredContent` alongside text content (omitted when `isError: true`), uniform validation, retry options, custom base URL precedence (`baseUrl` > non-blank `CRT_BASE_URL` > `https://crt.sh/`), and `Error [CODE]: <message>` tool errors (D1, D6, D7, D8, D25, D30, D31, D32, D33, D34, D35, D36, D37).
-- The TypeScript library exposes direct TypeScript entrypoints (`"."` and `"./mcp"`) exporting canonical `Result`-returning zero-config operations (`searchCertificates`, `searchMultiDomainCertificates`, `findSubdomains`, `lookupCertificate`), `createClient`, `Result`/`ok`/`err`, nominal types, pure validators and typed URL builders, derivation and formatting functions, Zod schemas, TypeScript types, and MCP embedding helpers (`createServer`, `createDefaultMcpRuntime`, `handleStreamableHttpRequest`, `startHttpServer`, `startStdioServer`) without throwing domain or API errors (D1, D9, D38, D39, D40, D41, D42, D43, D44).
+- The TypeScript library exposes compiled ESM and TypeScript declaration entrypoints (`"."` and `"./mcp"`) exporting canonical `Result`-returning zero-config operations (`searchCertificates`, `searchMultiDomainCertificates`, `findSubdomains`, `lookupCertificate`), `createClient`, `Result`/`ok`/`err`, nominal types, pure validators and typed URL builders, derivation and formatting functions, Zod schemas, TypeScript types, and MCP embedding helpers (`createServer`, `createDefaultMcpRuntime`, `handleStreamableHttpRequest`, `startHttpServer`, `startStdioServer`) without throwing domain or API errors (D1, D9, D38, D39, D40, D41, D42, D43, D44).
 
 ## Non-Functional Requirements
 
@@ -104,7 +104,7 @@ behavior rather than as a `D#`.
 - **Stateless operation:** keeps no persistent local cache or state between invocations so callers always observe current CT Log API responses (D5).
 - **Security of custom endpoints:** restricts custom CT Log API base URLs to `https://` except loopback `http://localhost` and `http://127.0.0.1` (D8).
 - **Data-format standards:** JSON responses are validated against Zod schemas at the integration boundary; CSV output conforms to RFC 4180 with CRLF line endings; PEM responses require valid PEM certificate boundaries (D11, D12).
-- **Standalone binary distribution:** GitHub Actions CI runs lint, typecheck, tests, and scenario checks on pushes and PRs, and compiles standalone `crt` and `crt-mcp` binaries via Bun for Linux (`x64`, `arm64`), macOS (`x64`, `arm64`), and Windows (`x64`) on versioned releases (D10).
+- **Package, container, and release distribution:** `crt-cli` compiles `src/` into `dist/` ESM JavaScript and `.d.ts` declarations for a publishable MIT-licensed npm package (`crt`, `crt-mcp`, `crt-cli`, `crt-cli/mcp`) and a multi-stage slim Node 22 non-root Docker image; GitHub Actions CI verifies lint, typecheck, build, unit/scenario/integration tests, Node 22/24 built-artifact smoke checks, `npm pack` tarball installation, and Docker smoke checks on pushes and PRs, and publishes version-gated GitHub Releases on `main` with the verified npm tarball and `SHA256SUMS.txt` (D10, D42, D45, D46, D47).
 
 ## Invariants
 
@@ -128,6 +128,7 @@ question is resolved.
 
 - **Local response caching:** `crt-cli` is stateless and queries the CT Log API live on every request (D5).
 - **Non-compatible CT log APIs:** only `crt.sh` and drop-in mirrors sharing its query and certificate-download parameters are supported (D2).
+- **Platform-specific standalone binaries:** `crt-cli` distributes compiled ESM/declaration npm packages and a slim Node 22 Docker image rather than cross-compiled Bun standalone binaries (D10).
 
 ## Decision Log
 
@@ -169,7 +170,7 @@ question is resolved.
 
 ### D10. Runtime and distribution targets
 
-- **Decided (2026-12-29):** `crt-cli` targets Node >= 22 and Bun compatibility (using Vitest and Node for unit and scenario tests), while GitHub Actions CI continues compiling standalone `crt` and `crt-mcp` binaries via Bun for Linux (`x64`, `arm64`), macOS (`x64`, `arm64`), and Windows (`x64`) on release.
+- **Decided (2026-12-31):** `crt-cli` targets Node >= 22 and Bun compatibility (using Vitest and Node for unit and scenario tests), and distributes compiled ESM JavaScript and TypeScript `.d.ts` declarations in `dist/` as a publishable npm package (`crt`, `crt-mcp`, `crt-cli`, `crt-cli/mcp`) and a slim Node 22 Docker image (aligning with `gtasks-mcp` and `markdownify-mcp`). Platform-specific Bun standalone binaries are no longer built.
 
 ### D11. Strict PEM validation on certificate lookup
 
@@ -295,9 +296,9 @@ question is resolved.
 
 - **Decided (2026-12-31):** In addition to `createServer`, the TypeScript library exports `createDefaultMcpRuntime`, `handleStreamableHttpRequest`, `startHttpServer`, and `startStdioServer` (along with their public TypeScript types) so Library Consumers can embed both stdio and stateless Streamable HTTP MCP servers programmatically (D1, D30, D35).
 
-### D42. Direct TypeScript package entrypoints (`.` and `./mcp`)
+### D42. Compiled `dist/` package entrypoints (`bin`, `.`, and `./mcp`)
 
-- **Decided (2026-12-31):** `package.json` exposes direct TypeScript source entrypoints via `"main": "./src/lib.ts"` and `"exports": { ".": "./src/lib.ts", "./mcp": "./src/mcp/index.ts" }`, running natively on Node >= 22.18 and Bun without a separate build step (D10). Compiled JS and `.d.ts` output (`dist/`) is deferred unless npm publishing for older runtimes is added later.
+- **Decided (2026-12-31):** `package.json` exposes compiled ESM JavaScript and `.d.ts` declarations built by TypeScript (`tsc`) into `dist/`: `"main": "./dist/lib.js"`, `"types": "./dist/lib.d.ts"`, `"exports": { ".": { "types": "./dist/lib.d.ts", "import": "./dist/lib.js" }, "./mcp": { "types": "./dist/mcp/index.d.ts", "import": "./dist/mcp/index.js" } }`, and `"bin": { "crt": "./dist/index.js", "crt-mcp": "./dist/mcp.js" }` (with executable permissions). This supports Node >= 22 and Bun consumers via npm/npx without requiring runtime TypeScript stripping (D10).
 
 ### D43. Typed pure validators, builders, and `Result` exports
 
@@ -306,6 +307,18 @@ question is resolved.
 ### D44. Non-throwing `createClient` with per-call effective option validation
 
 - **Decided (2026-12-31):** `createClient(defaults?)` returns a configured client directly without throwing (D9) and validates the merged effective options (`per-call > client default > non-blank CRT_BASE_URL > system default`) on each operation call before any CT Log API request (I1, I2). Transport overrides follow `per-call ports > per-call fetch > client ports > client fetch > live HTTP defaults`, and within the same options object `ports` takes precedence over `fetch`.
+
+### D45. Publishable npm package metadata, `2.0.0` version, and root documentation
+
+- **Decided (2026-12-31):** `package.json` is configured as a publishable MIT-licensed npm package at version `"2.0.0"` (removing `"private": true`, setting `"engines": { "node": ">=22" }`, standard repository/homepage/keywords metadata, `"files": ["dist", "README.md", "LICENSE"]`, and `"prepublishOnly": "npm run build"`). The repository includes root `README.md`, `CHANGELOG.md`, and `LICENSE` documenting the CLI, MCP server (stdio and Streamable HTTP), TypeScript library, and Docker image; removing `legacy/` is deferred until after the rebuild stack merges.
+
+### D46. Multi-stage slim Node 22 non-root Docker image
+
+- **Decided (2026-12-31):** `crt-cli` ships a multi-stage `node:22-slim` `Dockerfile` (with `.dockerignore`) that compiles `dist/` in a Bun builder stage, installs production dependencies only, runs as the non-root `node` user (`uid=1000`), exposes port `3000`, and sets `ENTRYPOINT ["node", "dist/mcp.js"]` while supporting `crt` CLI execution via `--entrypoint node ... dist/index.js` (matching `gtasks-mcp` and `markdownify-mcp`).
+
+### D47. GitHub Actions CI verification and version-gated `main` releases
+
+- **Decided (2026-12-31):** GitHub Actions CI runs on pushes to `main` and pull requests with four verification jobs: core checks (lint, typecheck, `dist/` build, unit/scenario tests, direct harness replay, and loopback integration tests), a `Node 22` and `Node 24` built-artifact smoke matrix (`crt`, `crt-mcp` stdio/HTTP, and `crt-cli` / `crt-cli/mcp` ESM imports), an `npm pack` tarball clean-install check, and a Docker image smoke check. On pushes to `main`, when `package.json`'s version is valid SemVer other than `0.0.0` and git tag `v<version>` does not yet exist, a release job creates GitHub Release `v<version>` with auto-generated release notes and attaches the verified npm tarball (`crt-cli-<version>.tgz`) and `SHA256SUMS.txt`.
 
 ## Undecided Questions
 

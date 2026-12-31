@@ -60,10 +60,10 @@ out:   --retry-delay <ms>    Base delay in ms between retries (default 2000, max
 out:   -h, --help            Display help for command
 > crt --version
 exit 0
-out: 0.0.0
+out: 2.0.0
 > crt -V
 exit 0
-out: 0.0.0
+out: 2.0.0
 > ct-log requests
 no requests
 
