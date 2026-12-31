@@ -11,7 +11,7 @@ Each journey's user-visible behavior lives in its acceptance criteria, which ref
 - **Certificate Search:** core single- and multi-domain `search certificates` and `find subdomains` domain logic, input and base-URL validation, CT Log API integration with retry and pacing, serial-number deduplication, and Subdomain extraction ([acceptance criteria](docs/journeys/certificate-search/acceptance-criteria.md)).
 - **Certificate Lookup:** core `lookup certificate` by Certificate ID, PEM retrieval from the CT Log API with retry handling, strict PEM validation, and structured envelope output ([acceptance criteria](docs/journeys/certificate-lookup/acceptance-criteria.md)).
 - **CLI Interface:** Operator-facing `crt` CLI commands (`search`, `subdomains`, `cert`), output formatters (`json`, `table`, `csv`, `subdomains`, `pem`), `--base-url` and `CRT_BASE_URL` configuration, `--describe`, structured `stderr` errors, and exit codes ([acceptance criteria](docs/journeys/cli-interface/acceptance-criteria.md)).
-- **MCP Server:** Agent-facing `crt-mcp` stdio MCP server exposing `search_certificates`, `find_subdomains`, and `lookup_cert` with uniform validation and structured MCP errors *(planned)*.
+- **MCP Server:** Agent-facing `crt-mcp` MCP server (stdio and stateless Streamable HTTP) exposing `search_certificates`, `find_subdomains`, and `lookup_cert` with modern MCP annotations, structured outputs, uniform validation, and structured MCP errors ([acceptance criteria](docs/journeys/mcp-server/acceptance-criteria.md)).
 - **Library API:** Library Consumer-facing TypeScript exports providing `Result`-returning operations, formatters, Zod schemas, types, and `createServer` *(planned)*.
 - **Release Packaging:** GitHub Actions CI verification and automated Bun standalone binary builds and releases for Linux, macOS, and Windows *(planned)*.
 
@@ -38,7 +38,7 @@ nouns as *(derived)* and explain how they are calculated; derived nouns are neve
 ### Actors
 
 - **Operator:** a human user running the `crt` CLI to search Certificate Transparency logs, find subdomains, or inspect certificates.
-- **Agent:** an AI assistant or automated client calling `crt-cli` over the MCP stdio server or discovering CLI commands via `--describe`.
+- **Agent:** an AI assistant or automated client calling `crt-cli` over the MCP server (stdio or Streamable HTTP) or discovering CLI commands via `--describe`.
 - **Library Consumer:** a TypeScript developer importing `crt-cli` functions, types, and schemas programmatically.
 
 ### Nouns
@@ -95,7 +95,7 @@ behavior rather than as a `D#`.
 
 - The `crt` CLI provides `search`, `subdomains`, `cert`, and `--describe` commands, supporting `json` (default), `table`, RFC 4180 CRLF `csv` (quoting `,`, `"`, `\n`, and `\r`), and `subdomains` output formats for search (preserving legacy empty-result text), and `json` (default) and `pem` output formats for certificate lookup (D1, D4, D12, D26, D27).
 - The `crt` CLI accepts `--base-url` globally or per network command (treating blank `CRT_BASE_URL` as unset), preserves legacy help/version/flags-only/`--` behavior, prints CLI and single-domain errors as JSON `{ error, code }` to `stderr` with exit 1, and prints multi-domain grouped results and per-domain errors (including `INVALID_DOMAIN`) to `stdout` with exit 1 whenever any domain failed (D8, D13, D14, D24, D25, D28).
-- The `crt-mcp` stdio MCP server exposes `search_certificates`, `find_subdomains`, and `lookup_cert` with uniform validation, retry options, custom base URL support, and structured `isError` responses (D1, D6, D7, D8).
+- The `crt-mcp` MCP server supports both stdio (default) and stateless Streamable HTTP transports (`--http` or `MCP_TRANSPORT=http`, defaulting to `127.0.0.1:3000` at `/mcp` with loopback `Host`/`Origin` checks and `GET /health`), identifies itself as `crt-cli`, and exposes `search_certificates`, `find_subdomains`, and `lookup_cert` with strict flat input schemas, complete read-only/open-world tool annotations, flat cross-vendor `outputSchema` + `structuredContent` alongside text content (omitted when `isError: true`), uniform validation, retry options, custom base URL precedence (`baseUrl` > non-blank `CRT_BASE_URL` > `https://crt.sh/`), and `Error [CODE]: <message>` tool errors (D1, D6, D7, D8, D25, D30, D31, D32, D33, D34, D35, D36, D37).
 - The TypeScript library exports `Result`-returning operations, pure derivation and formatting functions, Zod schemas, TypeScript types, and `createServer` without throwing domain/API errors (D1, D9).
 
 ## Non-Functional Requirements
@@ -133,7 +133,7 @@ question is resolved.
 
 ### D1. Three supported interfaces (CLI, MCP server, and TypeScript library)
 
-- **Decided (2026-12-29):** `crt-cli` provides three first-class surfaces under the `crt-cli` package: the `crt` CLI, the `crt-mcp` stdio MCP server, and exported TypeScript library functions and schemas. All three surfaces share the same domain rules and validation so behavior stays consistent and legacy feature parity is preserved.
+- **Decided (2026-12-30):** `crt-cli` provides three first-class surfaces under the `crt-cli` package: the `crt` CLI, the `crt-mcp` MCP server (stdio and stateless Streamable HTTP, D30), and exported TypeScript library functions and schemas. All three surfaces share the same domain rules and validation so behavior stays consistent and legacy feature parity is preserved.
 
 ### D2. Configurable CT log base URL defaulting to crt.sh
 
@@ -246,6 +246,38 @@ question is resolved.
 ### D29. Optional `entry_timestamp` normalized to `null`
 
 - **Decided (2026-12-30):** Because live `crt.sh` and compatible mirrors may omit `entry_timestamp` (or return `null`) in JSON search entries, `CertificateEntrySchema` accepts an omitted `entry_timestamp` and normalizes missing values to `null`. This prevents live search schema failures while keeping the `entry_timestamp: string | null` contract consistent across JSON output, CSV formatting, and TypeScript types.
+
+### D30. MCP server transports (stdio default and stateless Streamable HTTP)
+
+- **Decided (2026-12-30):** `crt-mcp` supports stdio as its default transport for local desktop and CLI MCP clients, plus an opt-in stateless Streamable HTTP transport for web and remote-style MCP clients (aligning with `gtasks-mcp` and `markdownify-mcp` while keeping the server stateless per D5).
+
+### D31. Modern MCP tool contracts (strict schemas, annotations, and hybrid structured outputs)
+
+- **Decided (2026-12-30):** All `crt-mcp` tools are registered with explicit titles, descriptions, strict flat input schemas (`additionalProperties: false`), complete `ToolAnnotations` (`readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: true`), and `outputSchema`. Successful tool calls return both `structuredContent` matching `outputSchema` and backwards-compatible text `content`; error responses set `isError: true` and omit `structuredContent` so strict clients do not fail output-schema validation.
+
+### D32. MCP `lookup_cert` input and output contract
+
+- **Decided (2026-12-30):** `lookup_cert` accepts `id` as a string or positive integer (D20), optional `format` (`"json"` default or `"pem"`, D4, D12), `baseUrl` (D8), `maxRetries`, and `retryDelayMs` (D7). On success it returns the formatted certificate text in `content` alongside structured `{ id, url, pem }` in `structuredContent` (D3, D21, D23).
+
+### D33. MCP `search_certificates` multi-domain isolation and partial-failure signaling
+
+- **Decided (2026-12-30):** `search_certificates` requires either `domain` or `domains` and refuses invocations passing both as `INVALID_ARG`. In multi-domain mode it isolates invalid and failing Domains per D14, renders the full grouped output in `content`, and sets `isError: true` (omitting `structuredContent`) whenever one or more Domains in the batch failed so Agents detect partial failures reliably.
+
+### D34. MCP tool error format and handler-level semantic validation
+
+- **Decided (2026-12-30):** MCP tool failures return `Error [CODE]: <message>` in `content` with `isError: true` and no `structuredContent`, preserving legacy MCP error text readability. Tool input schemas enforce strict structural types (`additionalProperties: false`), while semantic validation (missing `domain`/`domains`, empty `domains`, invalid Domain, Certificate ID, Base URL, or out-of-range retry settings) runs inside handlers so callers receive consistent domain error codes instead of raw JSON-RPC `-32602` rejections.
+
+### D35. Stateless Streamable HTTP transport defaults and loopback security
+
+- **Decided (2026-12-30):** `crt-mcp` starts stateless Streamable HTTP mode when invoked with `--http` or `MCP_TRANSPORT=http`, defaulting to `127.0.0.1:3000` (configurable via `--host`/`HOST` and `--port`/`PORT`, with CLI flags overriding env vars) and serving MCP requests at `/mcp` using stateless per-request server/transport instances. When bound to loopback it enforces `Host` and `Origin` DNS-rebinding checks, exposes `GET /health` returning `200 OK`, and returns standard HTTP errors (`405`/`404`) for unsupported methods or unknown paths.
+
+### D36. Flat cross-vendor `structuredContent` shapes
+
+- **Decided (2026-12-30):** To maintain strict cross-vendor JSON Schema compatibility without dynamic map keys, `search_certificates` returns `{ mode, count, entries? , domainResults?: [{ domain, entries }] }`, `find_subdomains` returns `{ domain, count, subdomains }`, and `lookup_cert` returns `{ id, url, pem }` in `structuredContent` on successful calls (matching each tool's `outputSchema`).
+
+### D37. MCP server identity and `CRT_BASE_URL` fallback
+
+- **Decided (2026-12-30):** The MCP server identifies itself with name `"crt-cli"` and the version from `package.json`, and resolves CT Log API Base URLs using explicit tool `baseUrl` > non-blank `CRT_BASE_URL` > `https://crt.sh/` (matching D8 and D25).
 
 ## Undecided Questions
 

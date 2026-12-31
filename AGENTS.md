@@ -1,7 +1,7 @@
 # crt-cli
 
-Search Certificate Transparency logs via crt.sh and compatible mirrors through a CLI, an MCP stdio server, and a
-TypeScript library.
+Search Certificate Transparency logs via crt.sh and compatible mirrors through a CLI, an MCP server (stdio and
+Streamable HTTP), and a TypeScript library.
 
 Product behavior and rules belong in `REQUIREMENTS.md` and each journey's acceptance criteria rather than in this file.
 Do not change requirements or acceptance criteria on your own; propose changes and wait for the user to approve them.
