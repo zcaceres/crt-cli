@@ -6,7 +6,7 @@ const USAGE = 'env set <key> <value...> | env set-blank <key> | env unset <key>'
 export const env: Command = {
   kind: 'world',
   usage: USAGE,
-  summary: 'set or clear environment variables (such as CRT_BASE_URL) for crt CLI runs',
+  summary: 'set or clear environment variables (such as CRT_BASE_URL) for crt CLI and mcp server runs',
   run: async ([sub, key, ...rest], world) => {
     if (key === undefined || key.trim() === '') {
       return err(`usage: ${USAGE}`);
