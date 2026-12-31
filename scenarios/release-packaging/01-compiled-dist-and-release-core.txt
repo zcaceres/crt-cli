@@ -1,0 +1,86 @@
+# RP-3, D10, D42, D45: package manifest validation accepts publishable compiled manifest
+> packaging check-manifest
+OK manifest crt-cli@2.0.0
+
+# RP-3, D45: refuses package marked private
+> packaging check-manifest private=true
+ERR [INVALID_MANIFEST]: package must not set private: true
+
+# RP-3, D45: refuses unreleasable 0.0.0 version
+> packaging check-manifest version=0.0.0
+ERR [INVALID_MANIFEST]: package version "0.0.0" is not a releasable SemVer version
+
+# RP-3, D42: refuses uncompiled source main entrypoint
+> packaging check-manifest main=./src/lib.ts
+ERR [INVALID_MANIFEST]: main must point to ./dist/lib.js
+
+# RP-3, D42: refuses uncompiled source binary entrypoint
+> packaging check-manifest bin.crt=./src/index.ts
+ERR [INVALID_MANIFEST]: bin.crt must point to ./dist/index.js
+
+# RP-3, D42: refuses uncompiled MCP subpath export
+> packaging check-manifest exports.mcp=./src/mcp/index.ts
+ERR [INVALID_MANIFEST]: exports["./mcp"] must point to ./dist/mcp/index.js with types ./dist/mcp/index.d.ts
+
+# RP-3, D45: refuses files list missing LICENSE
+> packaging check-manifest files=dist,README.md
+ERR [INVALID_MANIFEST]: files must include dist, README.md, and LICENSE
+
+# RP-4, D10, D42, D45: clean npm tarball validates cleanly
+> packaging check-tarball package/package.json package/README.md package/LICENSE package/dist/index.js package/dist/mcp.js package/dist/lib.js package/dist/lib.d.ts package/dist/mcp/index.js package/dist/mcp/index.d.ts
+OK tarball (9 entries)
+
+# RP-4, D42, D45: tarball missing required release files is refused
+> packaging check-tarball package/package.json package/README.md package/dist/index.js
+ERR [INVALID_TARBALL]: tarball is missing required entries: LICENSE, dist/mcp.js, dist/lib.js, dist/lib.d.ts, dist/mcp/index.js, dist/mcp/index.d.ts
+
+# RP-4, D45: tarball leaking archived legacy files is refused
+> packaging check-tarball package/package.json package/README.md package/LICENSE package/dist/index.js package/dist/mcp.js package/dist/lib.js package/dist/lib.d.ts package/dist/mcp/index.js package/dist/mcp/index.d.ts package/legacy/README.md
+ERR [INVALID_TARBALL]: tarball contains disallowed entries: legacy/README.md
+
+# RP-4, D45: tarball leaking test files under dist is refused
+> packaging check-tarball package/package.json package/README.md package/LICENSE package/dist/index.js package/dist/mcp.js package/dist/lib.js package/dist/lib.d.ts package/dist/mcp/index.js package/dist/mcp/index.d.ts package/dist/lib.test.js
+ERR [INVALID_TARBALL]: tarball contains disallowed entries: dist/lib.test.js
+
+# RP-7, D45, D47: push to main with new SemVer version is eligible to publish
+> packaging release-gate push refs/heads/main 2.0.0 v1.0.0,v1.1.0
+PUBLISH v2.0.0 (crt-cli-2.0.0.tgz)
+
+# RP-7, D47: push to main with existing version tag skips publishing
+> packaging release-gate push refs/heads/main 2.0.0 v1.0.0,v2.0.0
+SKIP tag v2.0.0 already exists
+
+# RP-7, D47: pull request skips publishing
+> packaging release-gate pull_request refs/pull/53/merge 2.0.0 v1.0.0
+SKIP event "pull_request" is not push
+
+# RP-7, D47: push to non-main branch skips publishing
+> packaging release-gate push refs/heads/feature-x 2.0.0 v1.0.0
+SKIP ref "refs/heads/feature-x" is not refs/heads/main
+
+# RP-7, D45, D47: version 0.0.0 is refused from publishing
+> packaging release-gate push refs/heads/main 0.0.0 v1.0.0
+ERR [UNRELEASABLE_VERSION]: version "0.0.0" cannot be released
+
+# RP-7, D47: invalid SemVer version is refused before publishing
+> packaging release-gate push refs/heads/main not-semver v1.0.0
+ERR [INVALID_VERSION]: invalid SemVer version "not-semver"
+
+# RP-8, D47: checksum manifest formats deterministically and verifies matching assets
+> packaging checksums format crt-cli-2.0.0.tgz=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  crt-cli-2.0.0.tgz
+
+> packaging checksums verify crt-cli-2.0.0.tgz=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa actual crt-cli-2.0.0.tgz=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+OK checksums verified (1 file)
+
+# RP-8, D47: checksum verification refuses tampered asset
+> packaging checksums verify crt-cli-2.0.0.tgz=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa actual crt-cli-2.0.0.tgz=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+ERR [CHECKSUM_MISMATCH]: checksum mismatch for crt-cli-2.0.0.tgz
+
+# RP-8, D47: checksum verification refuses missing asset
+> packaging checksums verify crt-cli-2.0.0.tgz=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa actual
+ERR [MISSING_ASSET]: missing checksum asset crt-cli-2.0.0.tgz
+
+# RP-8, D47: checksum formatting refuses invalid SHA-256 digest
+> packaging checksums format crt-cli-2.0.0.tgz=not-a-sha256
+ERR [INVALID_CHECKSUM]: invalid SHA-256 digest for crt-cli-2.0.0.tgz

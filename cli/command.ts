@@ -10,12 +10,13 @@ import type { World } from './world.ts';
  *   happened.
  * - A **world** command is something the outside world does, played by a mock: time passing, a payment settling, a
  *   webhook arriving, a system refusing the next call.
+ * - A **tooling** command exercises non-domain build, packaging, or CI validation rules outside core Terminology.
  *
  * `run` returns the lines to print, or an error, which the session prints as `error: …`. Output has no blank lines and
  * no line starts with `#` or `>`, so a scenario can tell output from comments and commands.
  */
 export type Command = {
-  readonly kind: 'domain' | 'world';
+  readonly kind: 'domain' | 'world' | 'tooling';
   readonly usage: string;
   readonly summary: string;
   readonly run: (args: readonly string[], world: World) => Promise<Result<readonly string[], string>>;

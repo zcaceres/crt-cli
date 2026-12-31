@@ -1,0 +1,39 @@
+# RP-5, RP-6, D46: valid multi-stage slim Node 22 non-root Dockerfile validates cleanly
+> packaging check-dockerfile valid
+OK dockerfile (node:22-slim, user=node, port=3000)
+
+# RP-5, D46: single-stage Dockerfile is refused
+> packaging check-dockerfile single-stage
+ERR [INVALID_DOCKERFILE]: Dockerfile must use a multi-stage build ending in node:22-slim
+
+# RP-5, D46: root-user runtime Dockerfile is refused
+> packaging check-dockerfile root-user
+ERR [INVALID_DOCKERFILE]: Dockerfile runtime stage must run as non-root USER node
+
+# RP-5, D46: Dockerfile missing EXPOSE 3000 is refused
+> packaging check-dockerfile missing-expose
+ERR [INVALID_DOCKERFILE]: Dockerfile must expose port 3000
+
+# RP-5, RP-6, D46: Dockerfile with wrong entrypoint is refused
+> packaging check-dockerfile wrong-entrypoint
+ERR [INVALID_DOCKERFILE]: Dockerfile must set ENTRYPOINT ["node", "dist/mcp.js"]
+
+# RP-7, RP-8, D47: valid CI/Release workflow validates cleanly
+> packaging check-workflow valid
+OK workflow (4 ci jobs + version-gated release)
+
+# RP-7, D47: workflow missing docker-smoke job is refused
+> packaging check-workflow missing-docker-job
+ERR [INVALID_WORKFLOW]: CI workflow is missing required jobs: docker-smoke
+
+# RP-7, D47: workflow missing Node 24 in node-smoke matrix is refused
+> packaging check-workflow missing-node-matrix
+ERR [INVALID_WORKFLOW]: node-smoke job must test both Node 22 and Node 24
+
+# RP-7, D47: workflow missing main push release gate is refused
+> packaging check-workflow missing-release-gate
+ERR [INVALID_WORKFLOW]: release job must be gated on push to refs/heads/main with contents: write
+
+# RP-8, D47: workflow missing SHA256SUMS.txt or release action is refused
+> packaging check-workflow missing-checksums
+ERR [INVALID_WORKFLOW]: release job must generate SHA256SUMS.txt and publish via action-gh-release

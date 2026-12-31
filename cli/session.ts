@@ -41,9 +41,11 @@ const help = (commands: Readonly<Record<string, Command>>): string[] => {
       .flatMap((command) => [`  ${command.usage}`, `      ${command.summary}`]);
     return [title, ...(lines.length > 0 ? lines : ['  (none yet)'])];
   };
+  const toolingCommands = Object.values(commands).filter((command) => command.kind === 'tooling');
   return [
     ...section('What users do:', 'domain'),
     ...section('What the world does:', 'world'),
+    ...(toolingCommands.length > 0 ? section('Tooling:', 'tooling') : []),
     'The harness:',
     '  help',
     '      this list',
