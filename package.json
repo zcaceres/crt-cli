@@ -3,6 +3,11 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "main": "./src/lib.ts",
+  "exports": {
+    ".": "./src/lib.ts",
+    "./mcp": "./src/mcp/index.ts"
+  },
   "bin": {
     "crt": "./src/index.ts",
     "crt-mcp": "./src/mcp.ts"
