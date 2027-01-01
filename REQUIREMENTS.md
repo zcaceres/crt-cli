@@ -10,7 +10,7 @@ Each journey's user-visible behavior lives in its acceptance criteria, which ref
 
 - **Certificate Search:** core single- and multi-domain `search certificates` and `find subdomains` domain logic, input and base-URL validation, CT Log API integration with retry and pacing, serial-number deduplication, and Subdomain extraction ([acceptance criteria](docs/journeys/certificate-search/acceptance-criteria.md)).
 - **Certificate Lookup:** core `lookup certificate` by Certificate ID, PEM retrieval from the CT Log API with retry handling, strict PEM validation, and structured envelope output ([acceptance criteria](docs/journeys/certificate-lookup/acceptance-criteria.md)).
-- **CLI Interface:** Operator-facing `crt` CLI commands (`search`, `subdomains`, `cert`), output formatters (`json`, `table`, `csv`, `subdomains`, `pem`), `--base-url` and `CRT_BASE_URL` configuration, `--describe`, structured `stderr` errors, and exit codes *(planned)*.
+- **CLI Interface:** Operator-facing `crt` CLI commands (`search`, `subdomains`, `cert`), output formatters (`json`, `table`, `csv`, `subdomains`, `pem`), `--base-url` and `CRT_BASE_URL` configuration, `--describe`, structured `stderr` errors, and exit codes ([acceptance criteria](docs/journeys/cli-interface/acceptance-criteria.md)).
 - **MCP Server:** Agent-facing `crt-mcp` stdio MCP server exposing `search_certificates`, `find_subdomains`, and `lookup_cert` with uniform validation and structured MCP errors *(planned)*.
 - **Library API:** Library Consumer-facing TypeScript exports providing `Result`-returning operations, formatters, Zod schemas, types, and `createServer` *(planned)*.
 - **Release Packaging:** GitHub Actions CI verification and automated Bun standalone binary builds and releases for Linux, macOS, and Windows *(planned)*.
@@ -93,8 +93,8 @@ behavior rather than as a `D#`.
 
 ### Interfaces, output formats, and error reporting
 
-- The `crt` CLI provides `search`, `subdomains`, `cert`, and `--describe` commands, supporting `json` (default), `table`, RFC 4180 CRLF `csv`, and `subdomains` output formats for search, and `json` (default) and `pem` output formats for certificate lookup (D1, D4, D12).
-- CLI errors print a JSON object with `error` and `code` fields to `stderr` and exit with status 1; multi-domain CLI searches print grouped results and errors to `stdout` and exit with status 1 if any domain failed (D13).
+- The `crt` CLI provides `search`, `subdomains`, `cert`, and `--describe` commands, supporting `json` (default), `table`, RFC 4180 CRLF `csv` (quoting `,`, `"`, `\n`, and `\r`), and `subdomains` output formats for search (preserving legacy empty-result text), and `json` (default) and `pem` output formats for certificate lookup (D1, D4, D12, D26, D27).
+- The `crt` CLI accepts `--base-url` globally or per network command (treating blank `CRT_BASE_URL` as unset), preserves legacy help/version/flags-only/`--` behavior, prints CLI and single-domain errors as JSON `{ error, code }` to `stderr` with exit 1, and prints multi-domain grouped results and per-domain errors (including `INVALID_DOMAIN`) to `stdout` with exit 1 whenever any domain failed (D8, D13, D14, D24, D25, D28).
 - The `crt-mcp` stdio MCP server exposes `search_certificates`, `find_subdomains`, and `lookup_cert` with uniform validation, retry options, custom base URL support, and structured `isError` responses (D1, D6, D7, D8).
 - The TypeScript library exports `Result`-returning operations, pure derivation and formatting functions, Zod schemas, TypeScript types, and `createServer` without throwing domain/API errors (D1, D9).
 
@@ -222,6 +222,26 @@ question is resolved.
 ### D23. Strict single-block PEM validation and LF normalization
 
 - **Decided (2026-12-30):** `lookup certificate` requires the response body (ignoring leading and trailing whitespace) to consist of exactly one `-----BEGIN CERTIFICATE-----` to `-----END CERTIFICATE-----` block containing non-empty valid base64 payload lines with no extra text or additional PEM blocks, and normalizes line endings to trimmed LF (`\n`). Malformed, empty-body, extra-text, or multi-block responses fail immediately with `PARSE_ERROR` (refining D11 and enforcing I3).
+
+### D24. CLI multi-domain per-domain validation and exit status
+
+- **Decided (2026-12-30):** When `crt search` receives multiple Domains, each Domain is validated independently following D14 rather than aborting upfront to `stderr`. Valid Domains are queried, invalid Domains are recorded with `INVALID_DOMAIN` in the grouped `stdout` output, and the CLI exits with status 1 whenever any Domain in the batch failed (D13, D14, I1).
+
+### D25. CLI `--base-url` placement and blank `CRT_BASE_URL` fallback
+
+- **Decided (2026-12-30):** The `crt` CLI accepts `--base-url <url>` both on each network command (`search`, `subdomains`, `cert`) and globally before the subcommand, with a subcommand flag taking precedence over a global flag and either overriding `CRT_BASE_URL`. An empty or whitespace-only `CRT_BASE_URL` environment variable is treated as unset and falls back to `https://crt.sh/` (refining D8).
+
+### D26. CLI empty-result formatting and RFC 4180 CSV carriage-return quoting
+
+- **Decided (2026-12-30):** Empty search outputs preserve legacy messages (`[]` for `json`, `No results found.` for `table`, `No subdomains found.` for `subdomains`, and a header-only row for `csv`). RFC 4180 CSV quoting wraps and escapes fields containing commas, double quotes, line feeds (`\n`), or carriage returns (`\r`), with CRLF row endings (refining D12).
+
+### D27. CLI `--describe` schema coverage
+
+- **Decided (2026-12-30):** `crt --describe` preserves the top-level `{ name, description, commands, api }` JSON schema for Agents while advertising all current commands and flags—including `--base-url` across network commands, `cert`'s `--format`, `--retries`, and `--retry-delay` flags, and `CRT_BASE_URL` in the `api` metadata (D1, D8, D12).
+
+### D28. CLI help, version, flags-only, and end-of-flags behavior
+
+- **Decided (2026-12-30):** Running `crt` with no arguments, `--help`/`-h` (global or per-command), `--version`/`-V`, or `--describe` writes to `stdout` and exits 0. Running `crt` with flags only and no command writes help to `stdout` and exits 1; unknown commands, unknown flags, missing arguments or flag values, and unknown formats write JSON `{ error, code }` to `stderr` and exit 1; and `--` ends flag parsing so subsequent tokens are treated as positional arguments (D13).
 
 ## Undecided Questions
 
