@@ -16,8 +16,8 @@ External designs, flows, tickets, and documents referenced during this journey's
 
 ## Shape
 
-A Library Consumer imports `crt-cli` (`./src/lib.ts`) or `crt-cli/mcp` (`./src/mcp/index.ts`) directly in TypeScript
-under Node >= 22.18 or Bun. The thin library shell in `src/lib.ts` wraps the existing pure domain core and runner in
+A Library Consumer imports `crt-cli` (`./dist/lib.js` with `./dist/lib.d.ts`, compiled from `src/lib.ts`) or `crt-cli/mcp`
+(`./dist/mcp/index.js` with `./dist/mcp/index.d.ts`, compiled from `src/mcp/index.ts`) under Node >= 22 or Bun. The thin library shell in `src/lib.ts` wraps the existing pure domain core and runner in
 `src/certificates/` with zero-config live HTTP defaults (`createHttpCtLogApi`, system timers, `Math.random`, and
 `CRT_BASE_URL` environment resolution), optional dependency injection (`ports`, `fetch`, `env`), and a reusable
 non-throwing `createClient(defaults?)` factory. Pure parsers, typed URL builders, derivations, formatters, Zod schemas,
@@ -77,5 +77,3 @@ commands) with an executable scenario. Active slices have a spec under `specs/` 
 
 - **CLI helper exports (`runCli`, `describeCommands`):** Left out of the public library surface until a Library Consumer
   needs programmatic CLI execution.
-- **Compiled JavaScript and `.d.ts` build output (`dist/`):** Direct TypeScript exports satisfy Node >= 22.18 and Bun
-  (D10, D42); compiled npm distribution artifacts are deferred unless publishing for older runtimes is needed later.

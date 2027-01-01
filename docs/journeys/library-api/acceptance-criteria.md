@@ -1,6 +1,6 @@
 # Library API: Acceptance Criteria
 
-This journey serves a **Library Consumer** importing `crt-cli` programmatically in TypeScript on Node >= 22.18 or Bun.
+This journey serves a **Library Consumer** importing `crt-cli` programmatically in TypeScript on Node >= 22 or Bun.
 It starts with importing `crt-cli` (or `crt-cli/mcp`) and ends with receiving typed `Result` outcomes, formatted text,
 validated schemas, reusable client calls, or embedded MCP server instances ([plan](plan.md)).
 

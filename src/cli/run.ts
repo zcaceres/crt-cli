@@ -1,4 +1,3 @@
-import pkg from '../../package.json' with { type: 'json' };
 import {
   formatCertificateJson,
   formatCertificatePem,
@@ -19,6 +18,7 @@ import {
   searchCertificates,
   searchMultiDomainCertificates,
 } from '../certificates/runner.ts';
+import { PACKAGE_VERSION } from '../runtime/version.ts';
 import { describeCommands } from './describe.ts';
 import { renderHelp } from './help.ts';
 import { parseCliArgs, resolveBaseUrlInput, type SearchFormat } from './parse.ts';
@@ -73,7 +73,7 @@ export const runCli = async (rawArgs: readonly string[], runtime: CliRuntime): P
       return { exitCode: cmd.exitCode, stdout: renderHelp(cmd.topic), stderr: '' };
 
     case 'version':
-      return { exitCode: 0, stdout: runtime.version ?? pkg.version, stderr: '' };
+      return { exitCode: 0, stdout: runtime.version ?? PACKAGE_VERSION, stderr: '' };
 
     case 'search': {
       const baseUrl = resolveBaseUrlInput(cmd.baseUrl, cmd.globalBaseUrl, runtime.env.CRT_BASE_URL);

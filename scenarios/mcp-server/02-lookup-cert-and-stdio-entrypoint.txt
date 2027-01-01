@@ -149,7 +149,7 @@ out:   -V, --version         Print MCP server version
 out:   -h, --help            Display help for command
 > mcp cli --version
 exit 0
-out: 0.0.0
+out: 2.0.0
 > mcp cli --bogus
 exit 1
 err: Error [UNKNOWN_FLAG]: Unknown flag: --bogus

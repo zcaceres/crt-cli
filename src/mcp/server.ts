@@ -1,5 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import pkg from '../../package.json' with { type: 'json' };
+import { PACKAGE_VERSION } from '../runtime/version.ts';
 import {
   FindSubdomainsInputSchema,
   FindSubdomainsOutputSchema,
@@ -22,7 +22,7 @@ export const createServer = (runtime?: McpRuntime): McpServer => {
   const resolvedRuntime = runtime ?? createDefaultMcpRuntime();
   const server = new McpServer({
     name: 'crt-cli',
-    version: pkg.version,
+    version: PACKAGE_VERSION,
   });
 
   server.registerTool(

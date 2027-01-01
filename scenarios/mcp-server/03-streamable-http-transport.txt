@@ -33,7 +33,7 @@ err: Error [INVALID_ARG]: MCP_TRANSPORT must be "stdio" or "http"
 the world is back to its fixtures
 > mcp http GET /health --host 127.0.0.1:3000
 status=200
-body: {"status":"ok","name":"crt-cli","version":"0.0.0"}
+body: {"status":"ok","name":"crt-cli","version":"2.0.0"}
 > mcp http POST /health --host 127.0.0.1:3000
 status=405
 body: {"error":"Method Not Allowed"}
