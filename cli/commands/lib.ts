@@ -1,13 +1,13 @@
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import type { CertificateEntry, CertificatePorts } from '../../src/lib.ts';
+import type { CertificateEntry, CrtClient, LibraryRuntimeOptions } from '../../src/lib.ts';
 import * as lib from '../../src/lib.ts';
 import * as mcpSubpath from '../../src/mcp/index.ts';
 import { err, ok, type Result } from '../../src/shared/types.ts';
 import type { Command } from '../command.ts';
 import type { World } from '../world.ts';
+import { makeCertPorts, makeSearchPorts, prefixLines, withInMemoryMcpClient, worldEnv } from './shared.ts';
 
 type SearchFormat = 'json' | 'table' | 'csv' | 'subdomains';
+type LibraryOperation = 'search' | 'search-multi' | 'subdomains' | 'lookup';
 
 const CANONICAL_RUNTIME_EXPORTS = [
   'ok',
@@ -71,32 +71,9 @@ const NOMINAL_CONSTRUCTOR_EXPORTS = ['Domain', 'BaseUrl', 'CertificateId'] as co
 
 const decodeEscapes = (raw: string): string => raw.replace(/\\r/g, '\r').replace(/\\n/g, '\n').replace(/\\s/g, ' ');
 
-const prefixLines = (prefix: string, text: string): readonly string[] => {
-  if (text.length === 0) return [];
-  return text
-    .replace(/\r\n/g, '\n')
-    .split('\n')
-    .map((line) => (line.length === 0 ? `${prefix}:` : `${prefix}: ${line}`));
-};
-
 const formatErr = (error: { readonly code: string; readonly message: string }): readonly string[] => [
   `err [${error.code}]: ${error.message}`,
 ];
-
-const worldEnv = (world: World, isolateEnv: boolean): Readonly<Record<string, string | undefined>> =>
-  isolateEnv ? {} : Object.fromEntries(world.env.entries());
-
-const makeSearchPorts = (world: World): CertificatePorts => ({
-  ctLogApi: world.ctLogApi.fetchSearch,
-  sleep: world.sleep,
-  random: world.random,
-});
-
-const makeCertPorts = (world: World): CertificatePorts => ({
-  ctLogApi: world.ctLogApi.fetchCertificate,
-  sleep: world.sleep,
-  random: world.random,
-});
 
 const getEntryFormatter = (format: SearchFormat): ((entries: readonly CertificateEntry[]) => string) => {
   switch (format) {
@@ -131,6 +108,11 @@ type ParsedCommonFlags = {
   readonly clientInterDomainDelayMs?: number;
   readonly format?: string;
   readonly host?: string;
+};
+
+const takeFlagValue = (args: readonly string[], index: number, flag: string): Result<string, string> => {
+  const val = args[index + 1];
+  return val === undefined ? err(`${flag} requires a value`) : ok(val);
 };
 
 const parseFlags = (args: readonly string[]): Result<ParsedCommonFlags, string> => {
@@ -173,64 +155,51 @@ const parseFlags = (args: readonly string[]): Result<ParsedCommonFlags, string> 
       case '--empty':
         empty = true;
         break;
-      case '--base-url': {
-        const val = args[++i];
-        if (val === undefined) return err('--base-url requires a value');
-        baseUrl = val;
-        break;
-      }
-      case '--client-base-url': {
-        const val = args[++i];
-        if (val === undefined) return err('--client-base-url requires a value');
-        clientBaseUrl = val;
-        break;
-      }
-      case '--retries': {
-        const val = args[++i];
-        if (val === undefined) return err('--retries requires a value');
-        maxRetries = Number(val);
-        break;
-      }
-      case '--client-retries': {
-        const val = args[++i];
-        if (val === undefined) return err('--client-retries requires a value');
-        clientMaxRetries = Number(val);
-        break;
-      }
-      case '--retry-delay': {
-        const val = args[++i];
-        if (val === undefined) return err('--retry-delay requires a value');
-        retryDelayMs = Number(val);
-        break;
-      }
-      case '--client-retry-delay': {
-        const val = args[++i];
-        if (val === undefined) return err('--client-retry-delay requires a value');
-        clientRetryDelayMs = Number(val);
-        break;
-      }
-      case '--inter-domain-delay': {
-        const val = args[++i];
-        if (val === undefined) return err('--inter-domain-delay requires a value');
-        interDomainDelayMs = Number(val);
-        break;
-      }
-      case '--client-inter-domain-delay': {
-        const val = args[++i];
-        if (val === undefined) return err('--client-inter-domain-delay requires a value');
-        clientInterDomainDelayMs = Number(val);
-        break;
-      }
-      case '--format': {
-        const val = args[++i];
-        if (val === undefined) return err('--format requires a value');
-        format = val;
-        break;
-      }
+      case '--base-url':
+      case '--client-base-url':
+      case '--retries':
+      case '--client-retries':
+      case '--retry-delay':
+      case '--client-retry-delay':
+      case '--inter-domain-delay':
+      case '--client-inter-domain-delay':
+      case '--format':
       case '--host': {
-        const val = args[++i];
-        if (val === undefined) return err('--host requires a value');
-        host = val;
+        const val = takeFlagValue(args, i, token);
+        if (!val.ok) return val;
+        i++;
+        switch (token) {
+          case '--base-url':
+            baseUrl = val.value;
+            break;
+          case '--client-base-url':
+            clientBaseUrl = val.value;
+            break;
+          case '--retries':
+            maxRetries = Number(val.value);
+            break;
+          case '--client-retries':
+            clientMaxRetries = Number(val.value);
+            break;
+          case '--retry-delay':
+            retryDelayMs = Number(val.value);
+            break;
+          case '--client-retry-delay':
+            clientRetryDelayMs = Number(val.value);
+            break;
+          case '--inter-domain-delay':
+            interDomainDelayMs = Number(val.value);
+            break;
+          case '--client-inter-domain-delay':
+            clientInterDomainDelayMs = Number(val.value);
+            break;
+          case '--format':
+            format = val.value;
+            break;
+          case '--host':
+            host = val.value;
+            break;
+        }
         break;
       }
       default:
@@ -266,6 +235,71 @@ const parseSearchFormat = (raw: string | undefined): Result<SearchFormat, string
     return ok(raw ?? 'json');
   }
   return err(`unsupported search format: ${raw}`);
+};
+
+const runLibraryOperation = async (
+  op: LibraryOperation,
+  target: CrtClient,
+  f: ParsedCommonFlags,
+  extraRuntime: LibraryRuntimeOptions,
+): Promise<Result<readonly string[], string>> => {
+  const sharedNetwork = {
+    ...(f.baseUrl !== undefined ? { baseUrl: f.baseUrl } : {}),
+    ...(f.maxRetries !== undefined ? { maxRetries: f.maxRetries } : {}),
+    ...(f.retryDelayMs !== undefined ? { retryDelayMs: f.retryDelayMs } : {}),
+    ...extraRuntime,
+  };
+
+  switch (op) {
+    case 'search': {
+      const format = parseSearchFormat(f.format);
+      if (!format.ok) return format;
+      const res = await target.searchCertificates(f.positionals[0] ?? '', {
+        wildcard: f.wildcard,
+        excludeExpired: f.excludeExpired,
+        dedupe: f.dedupe,
+        ...sharedNetwork,
+      });
+      if (!res.ok) return ok(formatErr(res.error));
+      return ok(getEntryFormatter(format.value)(res.value).replace(/\r\n/g, '\n').split('\n'));
+    }
+    case 'search-multi': {
+      const format = parseSearchFormat(f.format);
+      if (!format.ok) return format;
+      const domains = f.empty ? [] : f.positionals;
+      const res = await target.searchMultiDomainCertificates(domains, {
+        wildcard: f.wildcard,
+        excludeExpired: f.excludeExpired,
+        dedupe: f.dedupe,
+        ...sharedNetwork,
+        ...(f.interDomainDelayMs !== undefined ? { interDomainDelayMs: f.interDomainDelayMs } : {}),
+      });
+      if (!res.ok) return ok(formatErr(res.error));
+      const formatted =
+        format.value === 'json'
+          ? lib.formatMultiDomainJson(res.value)
+          : lib.formatMultiDomainResults(res.value, getEntryFormatter(format.value));
+      return ok(prefixLines('out', formatted));
+    }
+    case 'subdomains': {
+      const res = await target.findSubdomains(f.positionals[0] ?? '', {
+        excludeExpired: f.excludeExpired,
+        ...sharedNetwork,
+      });
+      if (!res.ok) return ok(formatErr(res.error));
+      return ok(lib.formatSubdomains(res.value).split('\n'));
+    }
+    case 'lookup': {
+      const format = f.format ?? 'json';
+      if (format !== 'json' && format !== 'pem') return err(`unsupported certificate format: ${format}`);
+      const res = await target.lookupCertificate(f.positionals[0] ?? '', sharedNetwork);
+      if (!res.ok) return ok(formatErr(res.error));
+      const formatted = format === 'pem' ? lib.formatCertificatePem(res.value) : lib.formatCertificateJson(res.value);
+      return ok(formatted.split('\n'));
+    }
+    default:
+      return op satisfies never;
+  }
 };
 
 const runParse = (rest: readonly string[]): Result<readonly string[], string> => {
@@ -346,6 +380,9 @@ const runUrl = (rest: readonly string[]): Result<readonly string[], string> => {
   }
 };
 
+const isLibraryOperation = (value: string | undefined): value is LibraryOperation =>
+  value === 'search' || value === 'search-multi' || value === 'subdomains' || value === 'lookup';
+
 const runClientSubcommand = async (
   rest: readonly string[],
   world: World,
@@ -353,6 +390,9 @@ const runClientSubcommand = async (
   const op = rest[0];
   const flags = parseFlags(rest.slice(1));
   if (!flags.ok) return flags;
+  if (!isLibraryOperation(op)) {
+    return err('usage: lib client <search|search-multi|subdomains|lookup> ...');
+  }
   const f = flags.value;
 
   const clientPorts = op === 'lookup' ? makeCertPorts(world) : makeSearchPorts(world);
@@ -365,72 +405,7 @@ const runClientSubcommand = async (
     env: worldEnv(world, f.clientIsolateEnv),
   });
 
-  const callEnvOption = f.isolateEnv ? { env: {} } : {};
-
-  switch (op) {
-    case 'search': {
-      const format = parseSearchFormat(f.format);
-      if (!format.ok) return format;
-      const res = await client.searchCertificates(f.positionals[0] ?? '', {
-        wildcard: f.wildcard,
-        excludeExpired: f.excludeExpired,
-        dedupe: f.dedupe,
-        ...(f.baseUrl !== undefined ? { baseUrl: f.baseUrl } : {}),
-        ...(f.maxRetries !== undefined ? { maxRetries: f.maxRetries } : {}),
-        ...(f.retryDelayMs !== undefined ? { retryDelayMs: f.retryDelayMs } : {}),
-        ...callEnvOption,
-      });
-      if (!res.ok) return ok(formatErr(res.error));
-      return ok(getEntryFormatter(format.value)(res.value).replace(/\r\n/g, '\n').split('\n'));
-    }
-    case 'search-multi': {
-      const format = parseSearchFormat(f.format);
-      if (!format.ok) return format;
-      const domains = f.empty ? [] : f.positionals;
-      const res = await client.searchMultiDomainCertificates(domains, {
-        wildcard: f.wildcard,
-        excludeExpired: f.excludeExpired,
-        dedupe: f.dedupe,
-        ...(f.baseUrl !== undefined ? { baseUrl: f.baseUrl } : {}),
-        ...(f.maxRetries !== undefined ? { maxRetries: f.maxRetries } : {}),
-        ...(f.retryDelayMs !== undefined ? { retryDelayMs: f.retryDelayMs } : {}),
-        ...(f.interDomainDelayMs !== undefined ? { interDomainDelayMs: f.interDomainDelayMs } : {}),
-        ...callEnvOption,
-      });
-      if (!res.ok) return ok(formatErr(res.error));
-      const formatted =
-        format.value === 'json'
-          ? lib.formatMultiDomainJson(res.value)
-          : lib.formatMultiDomainResults(res.value, getEntryFormatter(format.value));
-      return ok(prefixLines('out', formatted));
-    }
-    case 'subdomains': {
-      const res = await client.findSubdomains(f.positionals[0] ?? '', {
-        excludeExpired: f.excludeExpired,
-        ...(f.baseUrl !== undefined ? { baseUrl: f.baseUrl } : {}),
-        ...(f.maxRetries !== undefined ? { maxRetries: f.maxRetries } : {}),
-        ...(f.retryDelayMs !== undefined ? { retryDelayMs: f.retryDelayMs } : {}),
-        ...callEnvOption,
-      });
-      if (!res.ok) return ok(formatErr(res.error));
-      return ok(lib.formatSubdomains(res.value).split('\n'));
-    }
-    case 'lookup': {
-      const format = f.format ?? 'json';
-      if (format !== 'json' && format !== 'pem') return err(`unsupported certificate format: ${format}`);
-      const res = await client.lookupCertificate(f.positionals[0] ?? '', {
-        ...(f.baseUrl !== undefined ? { baseUrl: f.baseUrl } : {}),
-        ...(f.maxRetries !== undefined ? { maxRetries: f.maxRetries } : {}),
-        ...(f.retryDelayMs !== undefined ? { retryDelayMs: f.retryDelayMs } : {}),
-        ...callEnvOption,
-      });
-      if (!res.ok) return ok(formatErr(res.error));
-      const formatted = format === 'pem' ? lib.formatCertificatePem(res.value) : lib.formatCertificateJson(res.value);
-      return ok(formatted.split('\n'));
-    }
-    default:
-      return err('usage: lib client <search|search-multi|subdomains|lookup> ...');
-  }
+  return runLibraryOperation(op, client, f, f.isolateEnv ? { env: {} } : {});
 };
 
 const runMcpSubcommand = async (rest: readonly string[], world: World): Promise<Result<readonly string[], string>> => {
@@ -447,27 +422,21 @@ const runMcpSubcommand = async (rest: readonly string[], world: World): Promise<
         lib.startStdioServer === mcpSubpath.startStdioServer;
       return ok([`root=${rootOk ? 'ok' : 'missing'} subpath=${subpathOk ? 'ok' : 'missing'} identical=${identical}`]);
     }
-    case 'info': {
-      const server = lib.createServer({
-        ports: makeSearchPorts(world),
-        certPorts: makeCertPorts(world),
-        env: Object.fromEntries(world.env.entries()),
-      });
-      const client = new Client({ name: 'harness-lib-consumer', version: '1.0.0' });
-      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-      await Promise.all([client.connect(clientTransport), server.connect(serverTransport)]);
-      try {
-        const name = client.getServerVersion()?.name ?? 'unknown';
-        const { tools } = await client.listTools();
-        const toolNames = tools
-          .map((tool) => tool.name)
-          .sort()
-          .join(',');
-        return ok([`server=${name} tools=${toolNames}`]);
-      } finally {
-        await Promise.all([client.close(), server.close()]);
-      }
-    }
+    case 'info':
+      return withInMemoryMcpClient(
+        world,
+        'harness-lib-consumer',
+        async (client) => {
+          const name = client.getServerVersion()?.name ?? 'unknown';
+          const { tools } = await client.listTools();
+          const toolNames = tools
+            .map((tool) => tool.name)
+            .sort()
+            .join(',');
+          return ok([`server=${name} tools=${toolNames}`]);
+        },
+        lib.createServer,
+      );
     case 'health': {
       const flags = parseFlags(rest.slice(1));
       if (!flags.ok) return flags;
@@ -508,85 +477,16 @@ export const libCommand: Command = {
       case 'url':
         return runUrl(rest);
 
-      case 'search': {
-        const flags = parseFlags(rest);
-        if (!flags.ok) return flags;
-        const format = parseSearchFormat(flags.value.format);
-        if (!format.ok) return format;
-        const domain = flags.value.positionals[0] ?? '';
-        const res = await lib.searchCertificates(domain, {
-          wildcard: flags.value.wildcard,
-          excludeExpired: flags.value.excludeExpired,
-          dedupe: flags.value.dedupe,
-          ...(flags.value.baseUrl !== undefined ? { baseUrl: flags.value.baseUrl } : {}),
-          ...(flags.value.maxRetries !== undefined ? { maxRetries: flags.value.maxRetries } : {}),
-          ...(flags.value.retryDelayMs !== undefined ? { retryDelayMs: flags.value.retryDelayMs } : {}),
-          ports: makeSearchPorts(world),
-          env: worldEnv(world, flags.value.isolateEnv),
-        });
-        if (!res.ok) return ok(formatErr(res.error));
-        return ok(getEntryFormatter(format.value)(res.value).replace(/\r\n/g, '\n').split('\n'));
-      }
-
-      case 'search-multi': {
-        const flags = parseFlags(rest);
-        if (!flags.ok) return flags;
-        const format = parseSearchFormat(flags.value.format);
-        if (!format.ok) return format;
-        const domains = flags.value.empty ? [] : flags.value.positionals;
-        const res = await lib.searchMultiDomainCertificates(domains, {
-          wildcard: flags.value.wildcard,
-          excludeExpired: flags.value.excludeExpired,
-          dedupe: flags.value.dedupe,
-          ...(flags.value.baseUrl !== undefined ? { baseUrl: flags.value.baseUrl } : {}),
-          ...(flags.value.maxRetries !== undefined ? { maxRetries: flags.value.maxRetries } : {}),
-          ...(flags.value.retryDelayMs !== undefined ? { retryDelayMs: flags.value.retryDelayMs } : {}),
-          ...(flags.value.interDomainDelayMs !== undefined
-            ? { interDomainDelayMs: flags.value.interDomainDelayMs }
-            : {}),
-          ports: makeSearchPorts(world),
-          env: worldEnv(world, flags.value.isolateEnv),
-        });
-        if (!res.ok) return ok(formatErr(res.error));
-        const formatted =
-          format.value === 'json'
-            ? lib.formatMultiDomainJson(res.value)
-            : lib.formatMultiDomainResults(res.value, getEntryFormatter(format.value));
-        return ok(prefixLines('out', formatted));
-      }
-
-      case 'subdomains': {
-        const flags = parseFlags(rest);
-        if (!flags.ok) return flags;
-        const domain = flags.value.positionals[0] ?? '';
-        const res = await lib.findSubdomains(domain, {
-          excludeExpired: flags.value.excludeExpired,
-          ...(flags.value.baseUrl !== undefined ? { baseUrl: flags.value.baseUrl } : {}),
-          ...(flags.value.maxRetries !== undefined ? { maxRetries: flags.value.maxRetries } : {}),
-          ...(flags.value.retryDelayMs !== undefined ? { retryDelayMs: flags.value.retryDelayMs } : {}),
-          ports: makeSearchPorts(world),
-          env: worldEnv(world, flags.value.isolateEnv),
-        });
-        if (!res.ok) return ok(formatErr(res.error));
-        return ok(lib.formatSubdomains(res.value).split('\n'));
-      }
-
+      case 'search':
+      case 'search-multi':
+      case 'subdomains':
       case 'lookup': {
         const flags = parseFlags(rest);
         if (!flags.ok) return flags;
-        const format = flags.value.format ?? 'json';
-        if (format !== 'json' && format !== 'pem') return err(`unsupported certificate format: ${format}`);
-        const id = flags.value.positionals[0] ?? '';
-        const res = await lib.lookupCertificate(id, {
-          ...(flags.value.baseUrl !== undefined ? { baseUrl: flags.value.baseUrl } : {}),
-          ...(flags.value.maxRetries !== undefined ? { maxRetries: flags.value.maxRetries } : {}),
-          ...(flags.value.retryDelayMs !== undefined ? { retryDelayMs: flags.value.retryDelayMs } : {}),
-          ports: makeCertPorts(world),
+        return runLibraryOperation(subcommand, lib, flags.value, {
+          ports: subcommand === 'lookup' ? makeCertPorts(world) : makeSearchPorts(world),
           env: worldEnv(world, flags.value.isolateEnv),
         });
-        if (!res.ok) return ok(formatErr(res.error));
-        const formatted = format === 'pem' ? lib.formatCertificatePem(res.value) : lib.formatCertificateJson(res.value);
-        return ok(formatted.split('\n'));
       }
 
       case 'format-error': {
