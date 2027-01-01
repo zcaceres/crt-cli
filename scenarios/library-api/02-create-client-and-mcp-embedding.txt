@@ -1,0 +1,94 @@
+# Library API: Reusable createClient factory and MCP embedding exports (./mcp)
+# Covers LA-9 and LA-10 (D1, D5, D8, D9, D16, D30, D31, D35, D37, D38, D40-D42, D44, I1, I2)
+
+# LA-9 / D8 / D38 / D40 / D44 / I2: Configured client applies shared Base URL and retry defaults across operations
+> lib client search example.com --client-base-url https://client-mirror.example --format table
+ID           | Common Name                              | Not Before             | Not After              | Issuer
+------------------------------------------------------------------------------------------------------------------
+9876543210   | example.com                              | 2025-06-01T00:00:00    | 2025-09-01T00:00:00    | C=US, O=Let's Encrypt Authority X3, Inc., CN=R3
+9876543211   | example.com                              | 2025-11-01T00:00:00    | 2026-06-30T23:59:59    | C=US, O=Amazon, OU=Server CA 1B, CN=Amazon RSA 2048 M02
+
+> lib client subdomains example.com --client-base-url https://client-mirror.example
+*.example.com
+example.com
+mail.example.com
+www.example.com
+
+> lib client lookup 9876543210 --client-base-url https://client-mirror.example --format json
+{
+  "id": 9876543210,
+  "url": "https://client-mirror.example/?id=9876543210",
+  "pem": "-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\n-----END CERTIFICATE-----"
+}
+
+> ct-log requests
+https://client-mirror.example/?q=example.com&output=json
+https://client-mirror.example/?q=%25.example.com&output=json
+https://client-mirror.example/?d=9876543210
+
+# LA-9 / D8 / D40 / D44 / I2: Per-call Base URL overrides client default, and client default overrides CRT_BASE_URL
+> reset
+the world is back to its fixtures
+
+> env set CRT_BASE_URL https://env-mirror.example
+env CRT_BASE_URL set
+
+> lib client subdomains example.com --client-base-url https://client-mirror.example
+*.example.com
+example.com
+mail.example.com
+www.example.com
+
+> lib client subdomains example.com --client-base-url https://client-mirror.example --base-url https://override-mirror.example
+*.example.com
+example.com
+mail.example.com
+www.example.com
+
+> ct-log requests
+https://client-mirror.example/?q=%25.example.com&output=json
+https://override-mirror.example/?q=%25.example.com&output=json
+
+# LA-9 / D7 / D9 / D16 / D44 / I2: Client with invalid default Base URL does not throw, fails safely on call, and recovers with a valid per-call override
+> reset
+the world is back to its fixtures
+
+> lib client search example.com --client-base-url http://evil.example
+err [INVALID_BASE_URL]: Base URL must use https:// (http:// is allowed only for localhost or 127.0.0.1)
+
+> ct-log requests
+no requests
+
+> lib client search example.com --client-base-url http://evil.example --base-url https://valid-mirror.example --format table
+ID           | Common Name                              | Not Before             | Not After              | Issuer
+------------------------------------------------------------------------------------------------------------------
+9876543210   | example.com                              | 2025-06-01T00:00:00    | 2025-09-01T00:00:00    | C=US, O=Let's Encrypt Authority X3, Inc., CN=R3
+9876543211   | example.com                              | 2025-11-01T00:00:00    | 2026-06-30T23:59:59    | C=US, O=Amazon, OU=Server CA 1B, CN=Amazon RSA 2048 M02
+
+> ct-log requests
+https://valid-mirror.example/?q=example.com&output=json
+
+# LA-9 / D7 / D44: Client retry defaults apply on transient failure
+> reset
+the world is back to its fixtures
+
+> ct-log fail-next http 503 2
+ct-log will fail the next 2 requests with HTTP 503
+
+> lib client search example.com --client-retries 1 --client-retry-delay 100
+err [SERVER_ERROR]: CT Log API returned HTTP 503 (upstream overloaded or rate-limited; retry shortly)
+
+# LA-10 / D1 / D5 / D30 / D31 / D35 / D37 / D41 / D42: Root and ./mcp subpath expose identical MCP embedding helpers
+> lib mcp exports
+root=ok subpath=ok identical=true
+
+> lib mcp info
+server=crt-cli tools=find_subdomains,lookup_cert,search_certificates
+
+> lib mcp health --host 127.0.0.1:3000
+status=200
+body: {"status":"ok","name":"crt-cli","version":"0.0.0"}
+
+> lib mcp health --host evil.example
+status=403
+body: {"error":"Forbidden: untrusted Host header"}

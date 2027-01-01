@@ -1,0 +1,189 @@
+# Library API: Core barrel, zero-config operations, pure helpers, schemas, and formatters
+# Covers LA-1 to LA-8 (D1-D9, D11-D23, D25, D26, D29, D38-D40, D42-D44, I1-I5)
+
+# LA-4 / D39 / D43: Canonical exports present; legacy aliases and unchecked nominal constructors absent
+> lib exports
+canonical=ok legacyAliases=absent nominalConstructors=absent
+
+# LA-1 / D6 / D15 / D20 / D8 / D16 / D7: Pure Result-returning validators
+> lib parse domain \s\sExample.COM\s\s
+ok: example.com
+
+> lib parse domain not-a-domain
+err [INVALID_DOMAIN]: Invalid domain: not-a-domain (must contain at least one dot)
+
+> lib parse base-url https://mirror.example/ct
+ok: https://mirror.example/ct
+
+> lib parse base-url http://evil.example/
+err [INVALID_BASE_URL]: Base URL must use https:// (http:// is allowed only for localhost or 127.0.0.1)
+
+> lib parse cert-id \s9876543210\s
+ok: 9876543210
+
+> lib parse cert-id 00123
+err [INVALID_CERT_ID]: Invalid certificate ID: 00123
+
+> lib parse retry 11
+err [INVALID_ARG]: maxRetries must be an integer between 0 and 10
+
+# LA-2 / D2 / D3 / D18 / D21 / I2: Typed URL builders from validated inputs
+> lib url search *.example.com --wildcard --exclude-expired
+url: https://crt.sh/?q=%25.example.com&output=json&exclude=expired
+
+> lib url cert-page 9876543210 --base-url https://mirror.example/ct
+url: https://mirror.example/ct?id=9876543210
+
+> lib url cert-pem 9876543210 --base-url https://mirror.example/ct
+url: https://mirror.example/ct?d=9876543210
+
+# LA-3 / D11 / D17 / D23 / D29 / I3: Response and PEM parsing
+> lib parse search-response \s\s\s
+ok: count=0
+
+> lib parse search-response [{"issuer_ca_id":1,"issuer_name":"CA","common_name":"example.com","name_value":"example.com","id":42,"not_before":"2025-01-01","not_after":"2026-01-01","serial_number":"aa","result_count":1}]
+ok: count=1 firstEntryTimestamp=null
+
+> lib parse pem \s\r\n-----BEGIN CERTIFICATE-----\r\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\r\n-----END CERTIFICATE-----\r\n
+ok: -----BEGIN CERTIFICATE-----
+ok: MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
+ok: -----END CERTIFICATE-----
+
+> lib parse pem <html><body>Not Found</body></html>
+err [NOT_FOUND]: Certificate not found
+
+> lib parse pem not a pem document
+err [PARSE_ERROR]: Invalid PEM certificate response from CT Log API
+
+# LA-4 / LA-8 / D12 / I5: Zero-config searchCertificates with deduplication and formatting
+> lib search dupes.example --dedupe --format table
+ID           | Common Name                              | Not Before             | Not After              | Issuer
+------------------------------------------------------------------------------------------------------------------
+7001         | first.dupes.example                      | 2025-06-01T00:00:00    | 2026-06-01T00:00:00    | C=US, O=Let's Encrypt, CN=R3
+7002         | second.dupes.example                     | 2025-07-01T00:00:00    | 2026-07-01T00:00:00    | C=US, O=Let's Encrypt, CN=R3
+
+> lib search no-certs.example --format table
+No results found.
+
+# LA-4 / LA-8 / D12 / D18 / I4: Zero-config findSubdomains preserving wildcards
+> lib subdomains example.com
+*.example.com
+example.com
+mail.example.com
+www.example.com
+
+> lib subdomains no-certs.example
+No subdomains found.
+
+# LA-4 / LA-8 / D3 / D4 / D21 / D23 / I3: Zero-config lookupCertificate in JSON and PEM formats
+> lib lookup 9876543210 --format json
+{
+  "id": 9876543210,
+  "url": "https://crt.sh/?id=9876543210",
+  "pem": "-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\n-----END CERTIFICATE-----"
+}
+
+> lib lookup 9876543211 --format pem
+-----BEGIN CERTIFICATE-----
+MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
+AQAB
+-----END CERTIFICATE-----
+
+# LA-5 / LA-8 / D7 / D14 / D15 / D19 / I1: Multi-domain search with isolation, deduplication, and empty list
+> reset
+the world is back to its fixtures
+
+> lib search-multi --empty --format json
+out: {}
+
+> ct-log requests
+no requests
+
+> ct-log fail-next http 400
+ct-log will fail the next 1 request with HTTP 400
+
+> lib search-multi example.org bad EXAMPLE.ORG example.com --format table
+out: === example.com ===
+out: ID           | Common Name                              | Not Before             | Not After              | Issuer
+out: ------------------------------------------------------------------------------------------------------------------
+out: 9876543210   | example.com                              | 2025-06-01T00:00:00    | 2025-09-01T00:00:00    | C=US, O=Let's Encrypt Authority X3, Inc., CN=R3
+out: 9876543211   | example.com                              | 2025-11-01T00:00:00    | 2026-06-30T23:59:59    | C=US, O=Amazon, OU=Server CA 1B, CN=Amazon RSA 2048 M02
+out:
+out: === example.org ===
+out: Error [HTTP_ERROR]: CT Log API returned HTTP 400
+out:
+out: === bad ===
+out: Error [INVALID_DOMAIN]: Invalid domain: bad (must contain at least one dot)
+
+> ct-log requests
+https://crt.sh/?q=example.org&output=json
+https://crt.sh/?q=example.com&output=json
+
+# LA-6 / D8 / D25 / D40 / I2: Base URL precedence (explicit > non-blank CRT_BASE_URL > default) and env isolation
+> reset
+the world is back to its fixtures
+
+> env set CRT_BASE_URL https://mirror.example/ct
+env CRT_BASE_URL set
+
+> lib subdomains example.com
+*.example.com
+example.com
+mail.example.com
+www.example.com
+
+> lib subdomains example.com --base-url https://override.example
+*.example.com
+example.com
+mail.example.com
+www.example.com
+
+> lib subdomains example.com --isolate-env
+*.example.com
+example.com
+mail.example.com
+www.example.com
+
+> env set-blank CRT_BASE_URL
+env CRT_BASE_URL set to blank
+
+> lib subdomains example.com
+*.example.com
+example.com
+mail.example.com
+www.example.com
+
+> ct-log requests
+https://mirror.example/ct?q=%25.example.com&output=json
+https://override.example/?q=%25.example.com&output=json
+https://crt.sh/?q=%25.example.com&output=json
+https://crt.sh/?q=%25.example.com&output=json
+
+# LA-6 / LA-7 / D6 / D7 / D8 / D9 / D22 / I1 / I2: Typed error Results without throwing or invalid network calls
+> reset
+the world is back to its fixtures
+
+> lib search invalid
+err [INVALID_DOMAIN]: Invalid domain: invalid (must contain at least one dot)
+
+> lib search example.com --base-url http://insecure.example
+err [INVALID_BASE_URL]: Base URL must use https:// (http:// is allowed only for localhost or 127.0.0.1)
+
+> ct-log requests
+no requests
+
+> ct-log fail-next http 503 2
+ct-log will fail the next 2 requests with HTTP 503
+
+> lib search example.com --retries 1 --retry-delay 100
+err [SERVER_ERROR]: CT Log API returned HTTP 503 (upstream overloaded or rate-limited; retry shortly)
+
+> lib lookup 999999
+err [NOT_FOUND]: Certificate not found
+
+# LA-8 / D13: Structured error formatting
+> lib format-error INVALID_DOMAIN Domain must not be empty
+{
+  "error": "Domain must not be empty",
+  "code": "INVALID_DOMAIN"
+}
