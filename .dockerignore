@@ -1,0 +1,14 @@
+.git
+.github
+node_modules
+dist
+coverage
+legacy
+docs
+scenarios
+notes
+cli
+*.tgz
+.env*
+!.env.example
+.DS_Store

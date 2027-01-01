@@ -1,0 +1,323 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  core:
+    name: Lint, Typecheck, Build, Tests & Scenarios
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Lint
+        run: bun run lint
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Validate package manifest
+        run: node --disable-warning=ExperimentalWarning scripts/release-artifacts.ts check-manifest
+
+      - name: Build dist/
+        run: bun run build
+
+      - name: Run unit, property, and scenario tests
+        run: bun run test
+
+      - name: Replay DD harness scenarios directly on Node
+        run: bun run harness run scenarios
+
+      - name: Run deterministic loopback and packaging integration tests
+        run: bun run test:integration
+
+  node-smoke:
+    name: Node.js ${{ matrix.node-version }} Built Artifact Smoke Check
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ["22", "24"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Install dependencies and build
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+
+      - name: Verify compiled CLI, MCP stdio/HTTP, and library entrypoints on Node.js
+        run: |
+          node --input-type=module -e '
+            import assert from "node:assert/strict";
+            import { execFileSync, spawn } from "node:child_process";
+            import { readFileSync } from "node:fs";
+
+            const pkg = JSON.parse(readFileSync("./package.json", "utf8"));
+
+            // 1. Compiled CLI --version and --describe
+            const ver = execFileSync(process.execPath, ["dist/index.js", "--version"], { encoding: "utf8" }).trim();
+            assert.equal(ver, pkg.version);
+            const described = JSON.parse(
+              execFileSync(process.execPath, ["dist/index.js", "--describe"], { encoding: "utf8" }),
+            );
+            assert.equal(described.name, "crt-cli");
+            assert.deepEqual(described.commands.map((c) => c.name).sort(), ["cert", "search", "subdomains"]);
+
+            // 2. Compiled MCP stdio handshake and 3 annotated tools
+            const mcpVer = execFileSync(process.execPath, ["dist/mcp.js", "--version"], { encoding: "utf8" }).trim();
+            assert.equal(mcpVer, pkg.version);
+            const input = [
+              JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "ci-smoke", version: "1.0.0" } } }),
+              JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+              JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }),
+            ].join("\n") + "\n";
+            const out = execFileSync(process.execPath, ["dist/mcp.js"], { input, encoding: "utf8" });
+            const responses = out.trim().split("\n").map((line) => JSON.parse(line));
+            const init = responses.find((r) => r.id === 1);
+            assert.equal(init.result.serverInfo.name, "crt-cli");
+            assert.equal(init.result.serverInfo.version, pkg.version);
+            const listed = responses.find((r) => r.id === 2);
+            assert.deepEqual(
+              listed.result.tools.map((t) => t.name).sort(),
+              ["find_subdomains", "lookup_cert", "search_certificates"],
+            );
+            for (const tool of listed.result.tools) {
+              assert.equal(tool.inputSchema.additionalProperties, false);
+              assert.equal(tool.annotations.readOnlyHint, true);
+            }
+
+            // 3. Compiled MCP Streamable HTTP /health
+            const child = spawn(process.execPath, ["dist/mcp.js", "--http", "--port", "0"], { stdio: ["ignore", "pipe", "pipe"] });
+            try {
+              const mcpUrl = await new Promise((resolveUrl, rejectUrl) => {
+                let stderr = "";
+                const timer = setTimeout(() => rejectUrl(new Error(`Timeout: ${stderr}`)), 5000);
+                child.stderr.on("data", (chunk) => {
+                  stderr += chunk.toString("utf8");
+                  const m = /crt-mcp Streamable HTTP listening on (http:\/\/127\.0\.0\.1:\d+\/mcp)/.exec(stderr);
+                  if (m?.[1]) { clearTimeout(timer); resolveUrl(m[1]); }
+                });
+              });
+              const res = await fetch(new URL("/health", mcpUrl));
+              assert.equal(res.status, 200);
+              assert.deepEqual(await res.json(), { status: "ok", name: "crt-cli", version: pkg.version });
+            } finally {
+              child.kill("SIGTERM");
+            }
+
+            // 4. Compiled library exports (root and ./mcp)
+            const root = await import("./dist/lib.js");
+            const mcp = await import("./dist/mcp/index.js");
+            assert.equal(typeof root.searchCertificates, "function");
+            assert.equal(typeof root.createClient, "function");
+            assert.equal(root.createServer, mcp.createServer);
+            assert.equal(typeof mcp.startHttpServer, "function");
+            assert.equal(typeof mcp.startStdioServer, "function");
+
+            console.log("Node.js", process.version, "compiled artifact smoke checks passed");
+          '
+
+  npm-package:
+    name: Packed npm Tarball Clean Install Smoke Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies, build, pack, and validate tarball
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+          TARBALL="$(npm pack | tail -n 1)"
+          node --disable-warning=ExperimentalWarning scripts/release-artifacts.ts check-tarball "$TARBALL"
+          TMPDIR="$(mktemp -d)"
+          npm --prefix "$TMPDIR" install --no-save "./$TARBALL"
+          VER="$("$TMPDIR/node_modules/.bin/crt" --version)"
+          MCP_VER="$("$TMPDIR/node_modules/.bin/crt-mcp" --version)"
+          PKG_VER="$(node -p 'require("./package.json").version')"
+          test "$VER" = "$PKG_VER"
+          test "$MCP_VER" = "$PKG_VER"
+          (cd "$TMPDIR" && node --input-type=module -e '
+            import assert from "node:assert/strict";
+            const root = await import("crt-cli");
+            const mcp = await import("crt-cli/mcp");
+            assert.equal(typeof root.searchCertificates, "function");
+            assert.equal(root.createServer, mcp.createServer);
+            console.log("Clean npm tarball install smoke check passed");
+          ')
+
+  docker-smoke:
+    name: Slim Node 22 Docker Image Smoke Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t crt-cli:ci .
+
+      - name: Verify non-root user, MCP stdio/HTTP, and CLI in Docker container
+        run: |
+          node -e '
+            const { execFileSync, spawn } = require("node:child_process");
+            const assert = require("node:assert/strict");
+            const pkg = require("./package.json");
+
+            // 1. Non-root runtime user (D46)
+            const who = execFileSync("docker", ["run", "--rm", "--entrypoint", "id", "crt-cli:ci"], {
+              encoding: "utf8",
+            }).trim();
+            assert.match(who, /uid=1000\(node\)/);
+
+            // 2. CLI entrypoint inside container (RP-6, D46)
+            const cliVer = execFileSync(
+              "docker",
+              ["run", "--rm", "--entrypoint", "node", "crt-cli:ci", "dist/index.js", "--version"],
+              { encoding: "utf8" },
+            ).trim();
+            assert.equal(cliVer, pkg.version);
+            const cliDescribe = JSON.parse(
+              execFileSync(
+                "docker",
+                ["run", "--rm", "--entrypoint", "node", "crt-cli:ci", "dist/index.js", "--describe"],
+                { encoding: "utf8" },
+              ),
+            );
+            assert.equal(cliDescribe.name, "crt-cli");
+            assert.deepEqual(cliDescribe.commands.map((c) => c.name).sort(), ["cert", "search", "subdomains"]);
+
+            // 3. Default MCP stdio entrypoint (RP-5, D46)
+            const input = [
+              JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "docker-ci-smoke", version: "1.0.0" } } }),
+              JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+              JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} }),
+            ].join("\n") + "\n";
+            const out = execFileSync("docker", ["run", "--rm", "-i", "crt-cli:ci"], { input, encoding: "utf8" });
+            const responses = out.trim().split("\n").map((line) => JSON.parse(line));
+            const init = responses.find((r) => r.id === 1);
+            assert.equal(init.result.serverInfo.name, "crt-cli");
+            assert.equal(init.result.serverInfo.version, pkg.version);
+            const listed = responses.find((r) => r.id === 2);
+            assert.deepEqual(
+              listed.result.tools.map((t) => t.name).sort(),
+              ["find_subdomains", "lookup_cert", "search_certificates"],
+            );
+            for (const tool of listed.result.tools) {
+              assert.equal(tool.inputSchema.additionalProperties, false);
+              assert.equal(tool.annotations.readOnlyHint, true);
+            }
+
+            // 4. Streamable HTTP on port 3000 (RP-5, D46)
+            const cid = execFileSync(
+              "docker",
+              ["run", "-d", "--rm", "-p", "127.0.0.1:3000:3000", "crt-cli:ci", "--http", "--host", "0.0.0.0"],
+              { encoding: "utf8" },
+            ).trim();
+            (async () => {
+              try {
+                let ok = false;
+                for (let attempt = 0; attempt < 20; attempt += 1) {
+                  try {
+                    const res = await fetch("http://127.0.0.1:3000/health");
+                    if (res.status === 200) {
+                      assert.deepEqual(await res.json(), { status: "ok", name: "crt-cli", version: pkg.version });
+                      ok = true;
+                      break;
+                    }
+                  } catch {}
+                  await new Promise((r) => setTimeout(r, 250));
+                }
+                assert.equal(ok, true, "Expected Docker HTTP /health to return 200 OK");
+                console.log("Docker image smoke checks passed:", pkg.version);
+              } finally {
+                try {
+                  execFileSync("docker", ["stop", cid], { stdio: "ignore" });
+                } catch {}
+              }
+            })().catch((err) => {
+              console.error(err);
+              process.exit(1);
+            });
+          '
+
+  release:
+    name: Version-Gated GitHub Release
+    needs: [core, node-smoke, npm-package, docker-smoke]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Evaluate version-gated release eligibility
+        id: gate
+        run: |
+          EXISTING_TAGS="$(git ls-remote --tags --refs origin | awk '{print $2}' | sed 's|refs/tags/||' | paste -sd ',' -)"
+          node --disable-warning=ExperimentalWarning scripts/release-artifacts.ts release-gate \
+            --event "${{ github.event_name }}" \
+            --ref "${{ github.ref }}" \
+            --tags "$EXISTING_TAGS" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Build, pack, validate tarball, and generate SHA256SUMS.txt
+        if: steps.gate.outputs.should_release == 'true'
+        run: |
+          bun run build
+          TARBALL="$(npm pack | tail -n 1)"
+          test "$TARBALL" = "${{ steps.gate.outputs.tarball }}"
+          node --disable-warning=ExperimentalWarning scripts/release-artifacts.ts check-tarball "$TARBALL"
+          node --disable-warning=ExperimentalWarning scripts/release-artifacts.ts checksums "$TARBALL" --out SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        if: steps.gate.outputs.should_release == 'true'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.gate.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            ${{ steps.gate.outputs.tarball }}
+            SHA256SUMS.txt
