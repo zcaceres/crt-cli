@@ -1,10 +1,12 @@
 import type {
   CertificateEntry,
   FindSubdomainsRequestOptions,
+  LookupCertificateRequestOptions,
   SingleSearchRequestOptions,
 } from '../../src/certificates/nouns.ts';
 import {
   findSubdomains as runFindSubdomains,
+  lookupCertificate as runLookupCertificate,
   searchCertificates as runSearchCertificates,
   searchMultiDomainCertificates,
 } from '../../src/certificates/runner.ts';
@@ -17,6 +19,8 @@ const SEARCH_USAGE =
 const SUBDOMAINS_USAGE =
   'find-subdomains <domain> [--exclude-expired] [--base-url <url>] [--retries <n>] [--retry-delay <ms>]';
 
+const LOOKUP_USAGE = 'lookup-certificate <id> [--base-url <url>] [--retries <n>] [--retry-delay <ms>]';
+
 type ParsedSearchArgs = {
   readonly domains: readonly string[];
   readonly batch: boolean;
@@ -26,6 +30,11 @@ type ParsedSearchArgs = {
 type ParsedSubdomainsArgs = {
   readonly domain: string;
   readonly options: FindSubdomainsRequestOptions;
+};
+
+type ParsedLookupArgs = {
+  readonly id: string;
+  readonly options: LookupCertificateRequestOptions;
 };
 
 const formatEntryLine = (entry: CertificateEntry): string =>
@@ -136,6 +145,48 @@ const parseSubdomainsArgs = (args: readonly string[]): Result<ParsedSubdomainsAr
   return ok({ domain: domain ?? '', options });
 };
 
+const parseLookupArgs = (args: readonly string[]): Result<ParsedLookupArgs, string> => {
+  let id: string | undefined;
+  let baseUrl: string | undefined;
+  let maxRetries: number | undefined;
+  let retryDelayMs: number | undefined;
+
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i];
+    if (token === undefined) continue;
+    if (token === '--base-url') {
+      const next = args[i + 1];
+      if (next === undefined || next.startsWith('--')) return err(`usage: ${LOOKUP_USAGE}`);
+      baseUrl = next;
+      i++;
+    } else if (token === '--retries') {
+      const next = args[i + 1];
+      if (next === undefined || next.startsWith('--')) return err(`usage: ${LOOKUP_USAGE}`);
+      maxRetries = parseBase10Int(next);
+      i++;
+    } else if (token === '--retry-delay') {
+      const next = args[i + 1];
+      if (next === undefined || next.startsWith('--')) return err(`usage: ${LOOKUP_USAGE}`);
+      retryDelayMs = parseBase10Int(next);
+      i++;
+    } else if (token.startsWith('--')) {
+      return err(`unknown flag: "${token}"`);
+    } else if (id === undefined) {
+      id = token;
+    } else {
+      return err(`unexpected argument: "${token}"`);
+    }
+  }
+
+  const options: LookupCertificateRequestOptions = {
+    ...(baseUrl !== undefined ? { baseUrl } : {}),
+    ...(maxRetries !== undefined ? { maxRetries } : {}),
+    ...(retryDelayMs !== undefined ? { retryDelayMs } : {}),
+  };
+
+  return ok({ id: id ?? '', options });
+};
+
 export const searchCertificates: Command = {
   kind: 'domain',
   usage: SEARCH_USAGE,
@@ -200,5 +251,27 @@ export const findSubdomains: Command = {
     const subdomains = result.value;
     const header = `${subdomains.length} ${subdomains.length === 1 ? 'subdomain' : 'subdomains'}`;
     return ok([header, ...subdomains]);
+  },
+};
+
+export const lookupCertificate: Command = {
+  kind: 'domain',
+  usage: LOOKUP_USAGE,
+  summary: 'look up a Certificate PEM envelope by its Certificate ID',
+  run: async (args, world) => {
+    const parsed = parseLookupArgs(args);
+    if (!parsed.ok) return err(parsed.error);
+
+    const result = await runLookupCertificate(
+      { ctLogApi: world.ctLogApi.fetchCertificate, sleep: world.sleep, random: world.random },
+      parsed.value.id,
+      parsed.value.options,
+    );
+    if (!result.ok) {
+      return err(`[${result.error.code}] ${result.error.message}`);
+    }
+
+    const certificate = result.value;
+    return ok([`id=${certificate.id}`, `url=${certificate.url}`, ...certificate.pem.split('\n')]);
   },
 };

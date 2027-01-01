@@ -2,7 +2,7 @@ import { err, ok, type Result } from '../../src/shared/types.ts';
 import type { Command } from '../command.ts';
 
 const USAGE =
-  'ct-log requests | ct-log empty-body <query> | ct-log raw-body <query> <body...> | ct-log fail-next <network|timeout|http> ...';
+  'ct-log requests | ct-log empty-body <query> | ct-log raw-body <query> <body...> | ct-log cert-empty-body <id> | ct-log cert-raw-body <id> <body...> | ct-log fail-next <network|timeout|http> ...';
 
 const parsePositiveInt = (raw: string | undefined, fallback: number): Result<number, string> => {
   if (raw === undefined) return ok(fallback);
@@ -39,6 +39,22 @@ export const ctLog: Command = {
         }
         world.ctLogApi.setRawBody(query, bodyParts.join(' '));
         return ok([`ct-log will return a raw body for ${query}`]);
+      }
+      case 'cert-empty-body': {
+        const id = rest[0];
+        if (id === undefined || id.trim() === '') {
+          return err(`usage: ${USAGE}`);
+        }
+        world.ctLogApi.setCertEmptyBody(id);
+        return ok([`ct-log will return an empty certificate body for ${id}`]);
+      }
+      case 'cert-raw-body': {
+        const [id, ...bodyParts] = rest;
+        if (id === undefined || id.trim() === '' || bodyParts.length === 0) {
+          return err(`usage: ${USAGE}`);
+        }
+        world.ctLogApi.setCertRawBody(id, bodyParts.join(' ').replace(/\\n/g, '\n'));
+        return ok([`ct-log will return a raw certificate body for ${id}`]);
       }
       case 'fail-next': {
         const [kind, arg1, arg2] = rest;

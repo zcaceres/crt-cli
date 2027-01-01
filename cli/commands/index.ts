@@ -1,5 +1,5 @@
 import type { Command } from '../command.ts';
-import { findSubdomains, searchCertificates } from './certificates.ts';
+import { findSubdomains, lookupCertificate, searchCertificates } from './certificates.ts';
 import { clock } from './clock.ts';
 import { ctLog } from './ct-log.ts';
 
@@ -10,6 +10,7 @@ import { ctLog } from './ct-log.ts';
 export const commands: Readonly<Record<string, Command>> = {
   'search-certificates': searchCertificates,
   'find-subdomains': findSubdomains,
+  'lookup-certificate': lookupCertificate,
   clock,
   'ct-log': ctLog,
 };
