@@ -68,7 +68,7 @@ const firstTextContent = (result: unknown): string => {
   return first.text;
 };
 
-describe('resolveMcpBaseUrl (MS-5, D8, D25, D37)', () => {
+describe('resolveMcpBaseUrl (MS-5, D8, D37)', () => {
   it('prefers explicit tool baseUrl over non-blank CRT_BASE_URL and treats blank env as unset', () => {
     expect(resolveMcpBaseUrl('https://tool.example', { CRT_BASE_URL: 'https://env.example' })).toBe(
       'https://tool.example',
@@ -82,7 +82,7 @@ describe('resolveMcpBaseUrl (MS-5, D8, D25, D37)', () => {
     expect(customRuntime.env?.CRT_BASE_URL).toBe('https://custom.example/ct');
   });
 
-  it('property (D8, D25, D37): explicit baseUrl always wins and whitespace-only CRT_BASE_URL falls back to undefined', async () => {
+  it('property (D8, D37): explicit baseUrl always wins and whitespace-only CRT_BASE_URL falls back to undefined', async () => {
     const whitespaceArb = fc
       .array(fc.constantFrom(' ', '\t', '\n', '\r'), { minLength: 0, maxLength: 10 })
       .map((chars) => chars.join(''));
@@ -190,7 +190,7 @@ describe('MCP server initialization and tool discovery (MS-1, D1, D31, D37)', ()
 });
 
 describe('MCP search_certificates tool (MS-2, MS-3, MS-5, MS-8, MS-9, MS-10)', () => {
-  it('handles single-domain search across formats, flags, empty results, and omitted entry_timestamp (D12, D26, D29, D36)', async () => {
+  it('handles single-domain search across formats, flags, empty results, and omitted entry_timestamp (D12, D29, D36)', async () => {
     const { runtime, ctLog } = createTestHarness();
     const { client, close } = await connectClient(runtime);
     try {

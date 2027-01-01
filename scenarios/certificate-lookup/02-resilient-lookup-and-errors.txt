@@ -32,7 +32,7 @@ https://crt.sh/?d=9876543210
 https://crt.sh/?d=9876543210
 https://crt.sh/?d=9876543210
 
-# CL-7, D11, D23, I3: plain text, empty PEM body, invalid base64, extra surrounding text, and multiple PEM blocks fail immediately with PARSE_ERROR
+# CL-7, D11, I3: plain text, empty PEM body, invalid base64, extra surrounding text, and multiple PEM blocks fail immediately with PARSE_ERROR
 > reset
 the world is back to its fixtures
 > ct-log cert-raw-body 9876543210 Certificate not found

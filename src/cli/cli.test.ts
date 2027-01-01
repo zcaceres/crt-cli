@@ -27,7 +27,7 @@ const makeRuntime = (env: Record<string, string | undefined> = {}) => {
   return { clock, ctLogApi, runtime };
 };
 
-describe('parseCliArgs (CI-1, CI-2, D8, D12, D25, D28)', () => {
+describe('parseCliArgs (CI-1, CI-2, D8, D12, D28)', () => {
   it('parses search, subdomains, and cert commands with global and subcommand flags', () => {
     expect(parseCliArgs(['search', 'example.com', '-w', '-e', '-d', '--retries', '2', '--retry-delay', '500'])).toEqual(
       {
@@ -160,7 +160,7 @@ describe('parseCliArgs (CI-1, CI-2, D8, D12, D25, D28)', () => {
   });
 });
 
-describe('resolveBaseUrlInput (CI-2, D8, D25)', () => {
+describe('resolveBaseUrlInput (CI-2, D8)', () => {
   it('applies subcommand flag > global flag > non-blank CRT_BASE_URL > default', () => {
     expect(resolveBaseUrlInput('https://sub.example', 'https://global.example', 'https://env.example')).toBe(
       'https://sub.example',
@@ -174,7 +174,7 @@ describe('resolveBaseUrlInput (CI-2, D8, D25)', () => {
     expect(resolveBaseUrlInput(undefined, undefined, undefined)).toBeUndefined();
   });
 
-  it('property (D8, D25): strictly enforces subcommand > global > non-blank env > undefined precedence', async () => {
+  it('property (D8): strictly enforces subcommand > global > non-blank env > undefined precedence', async () => {
     const whitespaceArb = fc
       .array(fc.constantFrom(' ', '\t', '\n', '\r'), { minLength: 0, maxLength: 8 })
       .map((chars) => chars.join(''));
@@ -293,7 +293,7 @@ describe('runCli (CI-1..CI-4, CI-10)', () => {
     });
   });
 
-  it('supports table, CRLF csv, and subdomains output formats on single-domain crt search (CI-6, D12, D26)', async () => {
+  it('supports table, CRLF csv, and subdomains output formats on single-domain crt search (CI-6, D12)', async () => {
     const { runtime } = makeRuntime();
 
     const tableRes = await runCli(['search', 'example.com', '-e', '--format', 'table'], runtime);
@@ -310,7 +310,7 @@ describe('runCli (CI-1..CI-4, CI-10)', () => {
     expect(subRes).toEqual({ exitCode: 0, stdout: '*.example.com\nexample.com\nmail.example.com', stderr: '' });
   });
 
-  it('runs multi-domain crt search with grouped stdout, per-domain isolation, exit 0 on success, and exit 1 on any failure (CI-7, D13, D14, D24, I1)', async () => {
+  it('runs multi-domain crt search with grouped stdout, per-domain isolation, exit 0 on success, and exit 1 on any failure (CI-7, D13, D14, I1)', async () => {
     const okHarness = makeRuntime();
     const okMulti = await runCli(['search', 'EXAMPLE.COM', 'no-certs.example', '-e'], okHarness.runtime);
     expect(okMulti.exitCode).toBe(0);

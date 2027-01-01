@@ -68,45 +68,45 @@ Scenario: Unknown output format fails with a structured JSON error on standard e
   And crt exits with failure status
   And no request is sent to the CT Log API
 
-@CI-2 @D2 @D8 @D16 @D25 @I2
+@CI-2 @D2 @D8 @I2
 Scenario: Subcommand Base URL flag overrides the default CT Log API
   Given a compatible CT Log API mirror is available at a custom HTTPS Base URL
   When the Operator runs a crt network command with the Base URL flag
   Then the CT Log API request targets that custom Base URL
   And crt exits with success status
 
-@CI-2 @D2 @D8 @D16 @D25 @I2
+@CI-2 @D2 @D8 @I2
 Scenario: Global Base URL flag placed before the command configures the CT Log API
   Given a compatible CT Log API mirror is available at a custom HTTPS Base URL
   When the Operator passes the Base URL flag before the crt subcommand
   Then the CT Log API request targets that custom Base URL
   And crt exits with success status
 
-@CI-2 @D8 @D25 @I2
+@CI-2 @D8 @I2
 Scenario: Subcommand Base URL flag takes precedence over a global Base URL flag
   Given two distinct custom HTTPS Base URLs are supplied globally and on the subcommand
   When the Operator runs a crt network command with both flags
   Then the CT Log API request targets the subcommand Base URL
 
-@CI-2 @D8 @D25 @I2
+@CI-2 @D8 @I2
 Scenario: Base URL flag takes precedence over the environment Base URL variable
   Given an environment Base URL variable is set
   When the Operator runs a crt network command with an explicit Base URL flag
   Then the CT Log API request targets the explicit Base URL flag
 
-@CI-2 @D8 @D16 @D25 @I2
+@CI-2 @D8 @I2
 Scenario: Environment Base URL variable configures the CT Log API when the flag is omitted
   Given a valid custom Base URL is set in the environment variable
   When the Operator runs a crt network command without the Base URL flag
   Then the CT Log API request targets the environment Base URL
 
-@CI-2 @D2 @D8 @D25 @I2
+@CI-2 @D2 @D8 @I2
 Scenario: Blank environment Base URL variable falls back to the default CT Log API
   Given the environment Base URL variable contains only whitespace
   When the Operator runs a crt network command without the Base URL flag
   Then the CT Log API request targets the default CT Log API
 
-@CI-2 @D8 @D16 @D25 @I2
+@CI-2 @D8 @I2
 Scenario: Disallowed Base URL from the flag or environment is refused before any network request
   When the Operator runs a crt network command with a non-loopback HTTP Base URL
   Then standard error contains a structured JSON error for the invalid Base URL
@@ -139,21 +139,21 @@ Scenario: Finding subdomains prints sorted unique lowercase Subdomains to standa
   Then standard output lists one sorted unique lowercase Subdomain per line preserving wildcards
   And crt exits with success status
 
-@CI-3 @D12 @D26
+@CI-3 @D12
 Scenario: Finding subdomains prints the empty-subdomains message when no entries match
   Given the CT Log API returns zero Certificate Entries for a Domain
   When the Operator runs crt subdomains for that Domain
   Then standard output prints the empty-subdomains message
   And crt exits with success status
 
-@CI-4 @D1 @D3 @D4 @D12 @D21 @D23 @I3
+@CI-4 @D1 @D3 @D4 @D12 @D11 @I3
 Scenario: Looking up a Certificate prints the JSON Certificate envelope by default
   Given the CT Log API holds a valid PEM document for a Certificate ID
   When the Operator runs crt cert for that Certificate ID
   Then standard output contains valid JSON with the Certificate ID, certificate detail URL, and normalized PEM
   And crt exits with success status
 
-@CI-4 @D1 @D3 @D4 @D12 @D23 @I3
+@CI-4 @D1 @D3 @D4 @D12 @D11 @I3
 Scenario: Looking up a Certificate with PEM output format prints raw normalized PEM text
   Given the CT Log API holds a valid PEM document for a Certificate ID
   When the Operator runs crt cert with PEM format requested
@@ -197,42 +197,42 @@ Scenario: Timed-out CT Log API request fails with a structured JSON network erro
 ## 3. Format search outputs and multi-domain results
 
 ```gherkin
-@CI-6 @D12 @D26
+@CI-6 @D12
 Scenario: Table output format renders aligned columns for matching Certificate Entries
   Given the CT Log API holds Certificate Entries for a Domain
   When the Operator runs crt search with table format
   Then standard output contains the table header, separator line, and one row per Certificate Entry
   And crt exits with success status
 
-@CI-6 @D12 @D26
+@CI-6 @D12
 Scenario: Table output format prints the empty-results message when zero entries match
   Given the CT Log API returns zero Certificate Entries for a Domain
   When the Operator runs crt search with table format
   Then standard output prints the empty-results message
   And crt exits with success status
 
-@CI-6 @D12 @D26
+@CI-6 @D12
 Scenario: CSV output format renders RFC 4180 CRLF rows quoting special characters
   Given the CT Log API holds Certificate Entries containing commas, double quotes, line feeds, carriage returns, and a null timestamp
   When the Operator runs crt search with CSV format
   Then standard output is valid RFC 4180 CSV with CRLF row endings and properly quoted fields
   And crt exits with success status
 
-@CI-6 @D12 @D26
+@CI-6 @D12
 Scenario: CSV output format renders a header-only row when zero entries match
   Given the CT Log API returns zero Certificate Entries for a Domain
   When the Operator runs crt search with CSV format
   Then standard output contains only the CSV header row
   And crt exits with success status
 
-@CI-6 @D12 @D26 @I4
+@CI-6 @D12 @I4
 Scenario: Subdomains output format on search derives sorted unique lowercase Subdomains
   Given the CT Log API holds Certificate Entries for a Domain
   When the Operator runs crt search with subdomains format
   Then standard output lists one sorted unique lowercase Subdomain per line
   And crt exits with success status
 
-@CI-6 @D12 @D26
+@CI-6 @D12
 Scenario: Subdomains output format on search prints the empty-subdomains message when zero entries match
   Given the CT Log API returns zero Certificate Entries for a Domain
   When the Operator runs crt search with subdomains format
@@ -253,7 +253,7 @@ Scenario: Multi-domain search prints per-domain sectioned output for non-JSON fo
   Then standard output prints one titled section per Domain formatted with that output format
   And crt exits with success status
 
-@CI-7 @D13 @D14 @D24 @I1
+@CI-7 @D13 @D14 @I1
 Scenario: Multi-domain search isolates invalid Domains in grouped standard output and exits with failure status
   Given the CT Log API holds Certificate Entries for a valid Domain
   When the Operator runs crt search with both that valid Domain and an invalid Domain
@@ -261,7 +261,7 @@ Scenario: Multi-domain search isolates invalid Domains in grouped standard outpu
   And standard output contains the valid Domain entries alongside the invalid Domain error
   And crt exits with failure status
 
-@CI-7 @D7 @D13 @D24
+@CI-7 @D7 @D13 @D14
 Scenario: Multi-domain search isolates upstream failures in grouped standard output and exits with failure status
   Given the CT Log API succeeds for one Domain and fails for another Domain
   When the Operator runs crt search with both Domains
@@ -340,7 +340,7 @@ Scenario: Missing Certificate response writes a structured JSON not-found error 
   Then standard error contains a structured JSON not-found error
   And crt exits with failure status
 
-@CI-10 @D11 @D13 @D23 @I3
+@CI-10 @D11 @D13 @I3
 Scenario: Malformed Certificate PEM writes a structured JSON parse error to standard error and exits with failure status
   Given the CT Log API returns malformed PEM content for a Certificate ID
   When the Operator runs crt cert for that Certificate ID

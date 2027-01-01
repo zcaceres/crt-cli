@@ -69,14 +69,14 @@ describe('formatJson (CI-3, D12)', () => {
   });
 });
 
-describe('formatSubdomains (CI-3, D12, D26)', () => {
+describe('formatSubdomains (CI-3, D12)', () => {
   it('returns empty-subdomains message for an empty list and newline-joined lines otherwise', () => {
     expect(formatSubdomains([])).toBe('No subdomains found.');
     expect(formatSubdomains(['*.example.com', 'example.com'])).toBe('*.example.com\nexample.com');
   });
 });
 
-describe('formatCertificateJson and formatCertificatePem (CI-4, D4, D12, D21, D23)', () => {
+describe('formatCertificateJson and formatCertificatePem (CI-4, D4, D12, D11)', () => {
   it('formats Certificate envelope as pretty JSON and raw PEM without JSON wrapper', () => {
     const cert = makeCertificate();
     expect(JSON.parse(formatCertificateJson(cert))).toEqual(cert);
@@ -202,7 +202,7 @@ const parseRfc4180Csv = (csv: string): string[][] => {
   return rows;
 };
 
-describe('formatTable (CI-6, D12, D26)', () => {
+describe('formatTable (CI-6, D12)', () => {
   it('returns empty-results message for zero entries and aligned columns with truncation otherwise', () => {
     expect(formatTable([])).toBe('No results found.');
 
@@ -226,7 +226,7 @@ describe('formatTable (CI-6, D12, D26)', () => {
     expect(lines[2]).toContain(`${'I'.repeat(59)}…`);
   });
 
-  it('property (D12, D26): non-empty tables have entries.length + 2 lines and respect column truncation bounds', async () => {
+  it('property (D12): non-empty tables have entries.length + 2 lines and respect column truncation bounds', async () => {
     const singleLineArb = fc
       .array(fc.constantFrom(...'abcdefghijklmnopqrstuvwxyz0123456789.- '.split('')), { minLength: 1, maxLength: 80 })
       .map((chars) => chars.join(''));
@@ -255,7 +255,7 @@ describe('formatTable (CI-6, D12, D26)', () => {
   });
 });
 
-describe('formatCsv (CI-6, D12, D26)', () => {
+describe('formatCsv (CI-6, D12)', () => {
   const EXPECTED_HEADER = [
     'issuer_ca_id',
     'issuer_name',
@@ -300,7 +300,7 @@ describe('formatCsv (CI-6, D12, D26)', () => {
     ]);
   });
 
-  it('property (D12, D26): RFC 4180 CSV output round-trips arbitrary Certificate Entries including commas, quotes, LF, CR, and null', async () => {
+  it('property (D12): RFC 4180 CSV output round-trips arbitrary Certificate Entries including commas, quotes, LF, CR, and null', async () => {
     const trickyStringArb = fc
       .array(fc.constantFrom('a', 'Z', '0', ' ', ',', '"', '\n', '\r', '-', '.'), { minLength: 0, maxLength: 20 })
       .map((chars) => chars.join(''));
@@ -367,7 +367,7 @@ describe('formatMultiDomainJson and formatMultiDomainResults (CI-7, D12, D13)', 
     expect(text).toContain('=== localhost ===\nError [INVALID_DOMAIN]: Invalid domain: localhost');
   });
 
-  it('preserves __proto__ and Object.prototype property names as own JSON keys (CI-7, D13, D14, D24)', () => {
+  it('preserves __proto__ and Object.prototype property names as own JSON keys (CI-7, D13, D14)', () => {
     const multi: MultiDomainResult = {
       results: new Map([['no-certs.example', []]]),
       errors: new Map([

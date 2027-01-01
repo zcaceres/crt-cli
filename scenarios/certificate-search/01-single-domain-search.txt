@@ -56,7 +56,7 @@ ct-log will return a raw body for omitted-ts.example
 1 entry
 30003111654 omitted-ts.example (2026-10-20T21:19:03..2027-08-01T21:19:03) serial=298e86054c63f655
 
-# CS-2, D2, D8, D16, I2: custom HTTPS base URL with path prefix and loopback HTTP base URL
+# CS-2, D2, D8, I2: custom HTTPS base URL with path prefix and loopback HTTP base URL
 > reset
 the world is back to its fixtures
 > search-certificates example.com --base-url https://ctlogs.dev/mirror
@@ -76,7 +76,7 @@ https://ctlogs.dev/mirror?q=example.com&output=json
 http://127.0.0.1:8080/?q=example.com&output=json
 http://localhost:8080/?q=example.com&output=json
 
-# CS-1, CS-2, D6, D8, D16, I1, I2: invalid Domains and disallowed base URLs are refused without calling the CT Log API
+# CS-1, CS-2, D6, D8, I1, I2: invalid Domains and disallowed base URLs are refused without calling the CT Log API
 > reset
 the world is back to its fixtures
 > search-certificates

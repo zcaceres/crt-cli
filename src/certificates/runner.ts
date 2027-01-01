@@ -215,7 +215,7 @@ export const searchMultiDomainCertificates = async (
   return ok({ results, errors });
 };
 
-/** Validate a Certificate ID, fetch PEM from the CT Log API with retries and backoff, and return a validated Certificate envelope (D3, D4, D7, D11, D20, D21, D22, D23, I1, I2, I3). */
+/** Validate a Certificate ID, fetch PEM from the CT Log API with retries and backoff, and return a validated Certificate envelope (D3, D4, D7, D11, D20, D22, I1, I2, I3). */
 export const lookupCertificate = async (
   ports: CertificatePorts,
   rawId: string | number,

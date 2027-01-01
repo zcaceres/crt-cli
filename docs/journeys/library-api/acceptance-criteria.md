@@ -36,13 +36,13 @@ Scenario: Validating an invalid Domain returns an INVALID_DOMAIN error Result wi
   When the Library Consumer validates the Domain "not-a-domain"
   Then an error Result is returned with code "INVALID_DOMAIN"
 
-@LA-1 @D2 @D8 @D9 @D16 @D39 @D43 @I2
+@LA-1 @D2 @D8 @D9 @D39 @D43 @I2
 Scenario: Validating an HTTPS Base URL with an optional path prefix succeeds
   Given a Library Consumer imports the library
   When the Library Consumer validates the Base URL "https://mirror.example/ct"
   Then an ok Result is returned containing the normalized Base URL "https://mirror.example/ct"
 
-@LA-1 @D8 @D9 @D16 @D39 @D43 @I2
+@LA-1 @D8 @D9 @D39 @D43 @I2
 Scenario: Validating a non-loopback HTTP Base URL returns an INVALID_BASE_URL error Result
   Given a Library Consumer imports the library
   When the Library Consumer validates the Base URL "http://evil.example/"
@@ -72,7 +72,7 @@ Scenario: Building a search URL from a validated Domain defaults to https://crt.
   When the Library Consumer builds a wildcard search URL excluding expired certificates
   Then the URL targets "https://crt.sh/" with query "%.example.com", output "json", and exclude "expired"
 
-@LA-2 @D2 @D3 @D8 @D16 @D21 @D39 @D43 @I2
+@LA-2 @D2 @D3 @D8 @D4 @D39 @D43 @I2
 Scenario: Building certificate detail and PEM download URLs from a validated Certificate ID and custom Base URL
   Given a validated Certificate ID 9876543210 and a validated Base URL "https://mirror.example/ct"
   When the Library Consumer builds the certificate detail URL and PEM download URL
@@ -90,19 +90,19 @@ Scenario: Parsing a Certificate Entry with an omitted entry_timestamp normalizes
   When the Library Consumer validates the response against the exported schema
   Then the entry validates with entry_timestamp normalized to null
 
-@LA-3 @D9 @D11 @D23 @D39 @D43 @I3
+@LA-3 @D9 @D11 @D39 @D43 @I3
 Scenario: Parsing a valid CRLF PEM document normalizes line endings to trimmed LF
   Given a single PEM certificate block with CRLF line endings and surrounding whitespace
   When the Library Consumer parses the PEM document
   Then an ok Result is returned containing the trimmed LF-normalized PEM certificate block
 
-@LA-3 @D9 @D11 @D23 @D39 @D43 @I3
+@LA-3 @D9 @D11 @D39 @D43 @I3
 Scenario: Parsing an HTML page as a PEM certificate returns NOT_FOUND
   Given an HTML error page response body
   When the Library Consumer parses the PEM document
   Then an error Result is returned with code "NOT_FOUND"
 
-@LA-3 @D9 @D11 @D23 @D39 @D43 @I3
+@LA-3 @D9 @D11 @D39 @D43 @I3
 Scenario: Parsing a malformed non-PEM text response returns PARSE_ERROR
   Given a plain text response body that is not a PEM certificate
   When the Library Consumer parses the PEM document
@@ -124,7 +124,7 @@ Scenario: Zero-config find subdomains returns sorted unique lowercase Subdomains
   When the Library Consumer calls find subdomains for "example.com"
   Then an ok Result is returned containing the sorted deduplicated lowercase Subdomains including "*.example.com"
 
-@LA-4 @D1 @D3 @D4 @D9 @D20 @D21 @D23 @D38 @D39 @D42 @I1 @I3
+@LA-4 @D1 @D3 @D4 @D9 @D20 @D11 @D38 @D39 @D42 @I1 @I3
 Scenario: Zero-config lookup certificate returns a validated Certificate envelope
   Given the CT Log API has a valid PEM document for Certificate ID 9876543210
   When the Library Consumer calls lookup certificate for 9876543210
@@ -148,19 +148,19 @@ Scenario: Multi-domain search with an empty Domain list returns an empty Multi-D
   When the Library Consumer runs multi-domain search certificates for an empty Domain list
   Then an ok empty Multi-Domain Result is returned without sending any CT Log API request
 
-@LA-6 @D2 @D8 @D25 @D38 @D40 @I2
+@LA-6 @D2 @D8 @D38 @D40 @I2
 Scenario: Non-blank CRT_BASE_URL is used when per-call Base URL is omitted
   Given CRT_BASE_URL is set to "https://mirror.example/ct"
   When the Library Consumer calls search certificates for "example.com" without an explicit Base URL
   Then the CT Log API request targets "https://mirror.example/ct"
 
-@LA-6 @D2 @D8 @D25 @D38 @D40 @I2
+@LA-6 @D2 @D8 @D38 @D40 @I2
 Scenario: Explicit per-call Base URL overrides CRT_BASE_URL
   Given CRT_BASE_URL is set to "https://env-mirror.example"
   When the Library Consumer calls search certificates for "example.com" with explicit Base URL "https://arg-mirror.example"
   Then the CT Log API request targets "https://arg-mirror.example"
 
-@LA-6 @D2 @D8 @D25 @D38 @D40 @I2
+@LA-6 @D2 @D8 @D38 @D40 @I2
 Scenario: Blank CRT_BASE_URL falls back to https://crt.sh/
   Given CRT_BASE_URL is set to whitespace only
   When the Library Consumer calls search certificates for "example.com" without an explicit Base URL
@@ -172,7 +172,7 @@ Scenario: Providing an empty environment map isolates a library call from CRT_BA
   When the Library Consumer calls search certificates for "example.com" with an empty environment map
   Then the CT Log API request targets "https://crt.sh/"
 
-@LA-6 @D8 @D9 @D16 @D38 @D40 @I2
+@LA-6 @D8 @D9 @D38 @D40 @I2
 Scenario: Disallowed Base URL fails before any CT Log API request
   Given a Library Consumer imports the library
   When the Library Consumer calls search certificates with Base URL "http://insecure.example"
@@ -218,37 +218,37 @@ Scenario: Formatting Certificate Entries as JSON produces pretty-printed JSON
   When the Library Consumer formats the entries as JSON
   Then pretty-printed JSON containing the entries is returned
 
-@LA-8 @D12 @D26 @D39
+@LA-8 @D12 @D39
 Scenario: Formatting Certificate Entries as a table produces aligned columns
   Given a non-empty list of Certificate Entries
   When the Library Consumer formats the entries as a table
   Then an aligned ASCII table with header and entry rows is returned
 
-@LA-8 @D12 @D26 @D39
+@LA-8 @D12 @D39
 Scenario: Formatting empty Certificate Entries as a table returns the empty-result message
   Given an empty list of Certificate Entries
   When the Library Consumer formats the entries as a table
   Then the empty table message is returned
 
-@LA-8 @D12 @D26 @D39
+@LA-8 @D12 @D39
 Scenario: Formatting Certificate Entries as CSV produces RFC 4180 CRLF output
   Given Certificate Entries containing commas, quotes, and line breaks
   When the Library Consumer formats the entries as CSV
   Then RFC 4180 quoted CSV with CRLF row endings is returned
 
-@LA-8 @D12 @D26 @D39
+@LA-8 @D12 @D39
 Scenario: Formatting empty Subdomains returns the empty-subdomains message
   Given an empty list of Subdomains
   When the Library Consumer formats the Subdomains
   Then the empty subdomains message is returned
 
-@LA-8 @D4 @D12 @D21 @D39
+@LA-8 @D4 @D12 @D39
 Scenario: Formatting a Certificate as JSON returns the structured envelope
   Given a validated Certificate envelope
   When the Library Consumer formats the Certificate as JSON
   Then pretty-printed JSON with Certificate ID, detail URL, and PEM text is returned
 
-@LA-8 @D4 @D12 @D23 @D39
+@LA-8 @D4 @D12 @D11 @D39
 Scenario: Formatting a Certificate as PEM returns the raw LF-normalized PEM block
   Given a validated Certificate envelope
   When the Library Consumer formats the Certificate as PEM
@@ -294,7 +294,7 @@ Scenario: Per-call transport injection overrides a configured client transport
   When the Library Consumer calls search certificates with a per-call transport override
   Then the CT Log API request is dispatched through the per-call transport instead of the client default
 
-@LA-9 @D8 @D9 @D16 @D44 @I2
+@LA-9 @D8 @D9 @D44 @I2
 Scenario: Creating a client with an invalid default Base URL does not throw and fails safely on call
   Given a Library Consumer creates a client with invalid default Base URL "http://evil.example"
   When the Library Consumer calls search certificates without a valid per-call Base URL override

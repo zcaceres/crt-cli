@@ -30,10 +30,16 @@ Scenario: Compiled CLI runs on Node >= 22 and Bun without runtime TypeScript str
   When an Operator runs the compiled CLI with version and describe flags
   Then it prints the package version and command schema JSON and exits 0
 
-@RP-1 @D1 @D5 @D10 @D30 @D31 @D35 @D37 @D42 @D45
-Scenario: Compiled MCP server runs on Node >= 22 and Bun over stdio and Streamable HTTP
+@RP-1 @D1 @D5 @D10 @D30 @D31 @D37 @D42 @D45
+Scenario: Compiled MCP server runs on Node >= 22 and Bun over stdio
   Given the package distribution has been built
-  When an Agent connects to the compiled MCP server over stdio or Streamable HTTP
+  When an Agent connects to the compiled MCP server over stdio
+  Then the server reports identity "crt-cli" with the package version and exposes its three annotated tools
+
+@RP-1 @D1 @D5 @D10 @D30 @D31 @D35 @D37 @D42 @D45
+Scenario: Compiled MCP server runs on Node >= 22 and Bun over Streamable HTTP
+  Given the package distribution has been built
+  When an Agent connects to the compiled MCP server over Streamable HTTP
   Then the server reports identity "crt-cli" with the package version and exposes its three annotated tools
 
 @RP-2 @D1 @D10 @D39 @D42 @D43

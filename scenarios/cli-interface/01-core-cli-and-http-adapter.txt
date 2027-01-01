@@ -38,7 +38,7 @@ out:     "result_count": 2
 out:   }
 out: ]
 
-# CI-3, D12, D18, D26, I4: crt subdomains prints sorted unique lowercase Subdomains or empty message
+# CI-3, D12, D18, I4: crt subdomains prints sorted unique lowercase Subdomains or empty message
 > reset
 the world is back to its fixtures
 > crt subdomains example.com -e
@@ -53,7 +53,7 @@ out: No subdomains found.
 https://crt.sh/?q=%25.example.com&output=json&exclude=expired
 https://crt.sh/?q=%25.no-certs.example&output=json
 
-# CI-4, D3, D4, D12, D21, D23, I3: crt cert prints JSON envelope by default and raw normalized PEM with --format pem
+# CI-4, D3, D4, D12, D11, I3: crt cert prints JSON envelope by default and raw normalized PEM with --format pem
 > reset
 the world is back to its fixtures
 > crt cert 9876543210
@@ -73,7 +73,7 @@ out: -----END CERTIFICATE-----
 https://crt.sh/?d=9876543210
 https://crt.sh/?d=9876543211
 
-# CI-2, D8, D16, D25, I2: Base URL precedence (subcommand flag > global flag > non-blank CRT_BASE_URL > default)
+# CI-2, D8, I2: Base URL precedence (subcommand flag > global flag > non-blank CRT_BASE_URL > default)
 > reset
 the world is back to its fixtures
 > env set CRT_BASE_URL https://env.example/ct

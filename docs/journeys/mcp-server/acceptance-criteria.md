@@ -60,7 +60,7 @@ Scenario: Single-domain search renders table text alongside flat structured sing
   When an Agent calls search_certificates with table format
   Then the tool succeeds with aligned table text alongside flat structured single-domain output
 
-@MS-2 @D12 @D26 @D31 @D36
+@MS-2 @D12 @D31 @D36
 Scenario: Single-domain search renders RFC 4180 CSV text alongside flat structured single-domain output
   Given the CT Log API holds Certificate Entries for a Domain
   When an Agent calls search_certificates with CSV format
@@ -72,7 +72,7 @@ Scenario: Single-domain search renders derived Subdomains text alongside flat st
   When an Agent calls search_certificates with subdomains format
   Then the tool succeeds with sorted unique lowercase Subdomains text alongside flat structured single-domain output
 
-@MS-2 @D12 @D26 @D31 @D36
+@MS-2 @D12 @D31 @D36
 Scenario: Single-domain search with zero matching entries returns the format-specific empty text and empty structured entries
   Given the CT Log API returns zero Certificate Entries for a Domain
   When an Agent calls search_certificates for that Domain
@@ -104,25 +104,25 @@ Scenario: Finding subdomains runs a wildcard search and returns sorted unique lo
   Then the CT Log API receives a wildcard search request
   And the tool succeeds with one sorted unique lowercase Subdomain per line preserving wildcards alongside structured Subdomains output
 
-@MS-4 @D12 @D26 @D31 @D36
+@MS-4 @D12 @D31 @D36
 Scenario: Finding subdomains with zero matching entries returns the empty-subdomains message and an empty structured list
   Given the CT Log API returns zero Certificate Entries for a Domain
   When an Agent calls find_subdomains for that Domain
   Then the tool succeeds with the empty-subdomains message and zero structured Subdomains
 
-@MS-5 @D2 @D8 @D16 @D25 @D37 @I2
+@MS-5 @D2 @D8 @D37 @I2
 Scenario: Explicit tool Base URL overrides the environment Base URL variable
   Given an environment Base URL variable is set
   When an Agent calls an MCP tool with an explicit custom HTTPS Base URL
   Then the CT Log API request targets the explicit tool Base URL
 
-@MS-5 @D2 @D8 @D16 @D25 @D37 @I2
+@MS-5 @D2 @D8 @D37 @I2
 Scenario: Non-blank environment Base URL configures the CT Log API when the tool Base URL is omitted
   Given a valid custom Base URL is set in the environment variable
   When an Agent calls an MCP tool without an explicit Base URL
   Then the CT Log API request targets the environment Base URL
 
-@MS-5 @D2 @D8 @D25 @D37 @I2
+@MS-5 @D2 @D8 @D37 @I2
 Scenario: Blank environment Base URL falls back to the default CT Log API
   Given the environment Base URL variable contains only whitespace
   When an Agent calls an MCP tool without an explicit Base URL
@@ -132,21 +132,21 @@ Scenario: Blank environment Base URL falls back to the default CT Log API
 ## 3. Look up certificates over MCP
 
 ```gherkin
-@MS-6 @D2 @D3 @D4 @D12 @D20 @D21 @D23 @D31 @D32 @D36 @I3
+@MS-6 @D2 @D3 @D4 @D12 @D20 @D11 @D31 @D32 @D36 @I3
 Scenario: Looking up a Certificate by string Certificate ID returns JSON envelope text and structured output by default
   Given the CT Log API holds a valid PEM document for a Certificate ID
   When an Agent calls lookup_cert with that Certificate ID as a string
   Then the PEM download request targets the configured CT Log API
   And the tool succeeds with JSON envelope text and structured Certificate output containing the ID, detail page URL, and normalized PEM
 
-@MS-6 @D2 @D3 @D4 @D12 @D20 @D21 @D23 @D31 @D32 @D36 @I3
+@MS-6 @D2 @D3 @D4 @D12 @D20 @D11 @D31 @D32 @D36 @I3
 Scenario: Looking up a Certificate by positive integer Certificate ID returns JSON envelope text and structured output
   Given the CT Log API holds a valid PEM document for a Certificate ID
   When an Agent calls lookup_cert with that Certificate ID as a positive integer
   Then the PEM download request targets the configured CT Log API
   And the tool succeeds with JSON envelope text and structured Certificate output containing the ID, detail page URL, and normalized PEM
 
-@MS-6 @D3 @D4 @D12 @D23 @D31 @D32 @D36 @I3
+@MS-6 @D3 @D4 @D12 @D11 @D31 @D32 @D36 @I3
 Scenario: Looking up a Certificate with PEM format returns raw normalized PEM text alongside the structured Certificate envelope
   Given the CT Log API holds a valid PEM document for a Certificate ID
   When an Agent calls lookup_cert with PEM format requested
@@ -214,7 +214,7 @@ Scenario: Calling lookup_cert with an invalid Certificate ID returns an error re
   Then the tool returns an error result with an invalid-certificate-ID code and omits structured output
   And no request is sent to the CT Log API
 
-@MS-8 @D8 @D16 @D34 @I2
+@MS-8 @D8 @D34 @I2
 Scenario: Calling any MCP tool with a disallowed Base URL returns an error result without calling the CT Log API
   When an Agent calls an MCP tool with a non-loopback HTTP Base URL
   Then the tool returns an error result with an invalid-base-URL code and omits structured output
@@ -257,7 +257,7 @@ Scenario: Missing Certificate lookup returns a not-found error result omitting s
   When an Agent calls lookup_cert for that Certificate ID
   Then the tool returns an error result with a not-found code and omits structured output
 
-@MS-10 @D11 @D23 @D34 @I3
+@MS-10 @D11 @D34 @I3
 Scenario: Malformed Certificate PEM returns a parse-error result omitting structured output
   Given the CT Log API returns malformed PEM content for a Certificate ID
   When an Agent calls lookup_cert for that Certificate ID

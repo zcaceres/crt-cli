@@ -103,7 +103,7 @@ const takeIntValue = (args: readonly string[], index: number, flag: string): Res
   return ok(parseBase10Int(next));
 };
 
-/** Resolve Base URL precedence: subcommand flag > global flag > non-blank CRT_BASE_URL > default (D8, D25). */
+/** Resolve Base URL precedence: subcommand flag > global flag > non-blank CRT_BASE_URL > default (D8). */
 export const resolveBaseUrlInput = (
   commandBaseUrl: string | undefined,
   globalBaseUrl: string | undefined,
@@ -333,7 +333,7 @@ const parseCertSubcommand = (
   });
 };
 
-/** Parse raw `crt` CLI arguments into a typed command or structured parse error (D1, D8, D12, D13, D25, D27, D28). */
+/** Parse raw `crt` CLI arguments into a typed command or structured parse error (D1, D8, D12, D13, D27, D28). */
 export const parseCliArgs = (rawArgs: readonly string[]): Result<ParsedCliCommand, CliParseError> => {
   if (rawArgs.length === 0) {
     return ok({ kind: 'help', exitCode: 0 });

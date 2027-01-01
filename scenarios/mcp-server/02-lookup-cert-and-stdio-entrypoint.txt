@@ -4,7 +4,7 @@ find_subdomains | Find Subdomains | annotations=readOnly:true,destructive:false,
 lookup_cert | Lookup Certificate | annotations=readOnly:true,destructive:false,idempotent:true,openWorld:true | strict=true | hasOutputSchema=true
 search_certificates | Search Certificates | annotations=readOnly:true,destructive:false,idempotent:true,openWorld:true | strict=true | hasOutputSchema=true
 
-# MS-6, D2, D3, D4, D12, D20, D21, D23, D31, D32, D36, I3: lookup_cert accepts string or integer ID and returns JSON envelope or raw normalized PEM alongside structured output
+# MS-6, D2, D3, D4, D12, D20, D11, D31, D32, D36, I3: lookup_cert accepts string or integer ID and returns JSON envelope or raw normalized PEM alongside structured output
 > mcp call lookup_cert {"id":"  9876543210 "}
 isError=false
 text: {
@@ -32,7 +32,7 @@ structured: }
 https://crt.sh/?d=9876543210
 https://crt.sh/?d=9876543211
 
-# MS-5, MS-6, D2, D8, D16, D21, D25, D32, D37, I2: lookup_cert respects baseUrl > non-blank CRT_BASE_URL > default and sets envelope url accordingly
+# MS-5, MS-6, D2, D8, D4, D32, D37, I2: lookup_cert respects baseUrl > non-blank CRT_BASE_URL > default and sets envelope url accordingly
 > reset
 the world is back to its fixtures
 > env set CRT_BASE_URL https://env.example/ct
@@ -74,7 +74,7 @@ https://env.example/ct?d=9876543210
 https://tool.example/ct?d=9876543210
 https://crt.sh/?d=9876543210
 
-# MS-8, D6, D7, D8, D16, D20, D32, D34, I1, I2: lookup_cert validation refusals return isError=true without structuredContent and without calling CT Log API
+# MS-8, D6, D7, D8, D20, D32, D34, I1, I2: lookup_cert validation refusals return isError=true without structuredContent and without calling CT Log API
 > reset
 the world is back to its fixtures
 > mcp call lookup_cert {"id":"0"}
@@ -104,7 +104,7 @@ structured: none
 > ct-log requests
 no requests
 
-# MS-10, D7, D11, D22, D23, D34, I3: lookup_cert retries transient failures and fails immediately on NOT_FOUND and PARSE_ERROR
+# MS-10, D7, D11, D22, D34, I3: lookup_cert retries transient failures and fails immediately on NOT_FOUND and PARSE_ERROR
 > reset
 the world is back to its fixtures
 > ct-log fail-next http 502 1

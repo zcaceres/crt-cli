@@ -465,7 +465,7 @@ describe('searchMultiDomainCertificates (CS-12, D7, D14, D15, D19, I1, I2)', () 
   });
 });
 
-describe('lookupCertificate (CL-1..CL-9, D3, D4, D7, D11, D20..D23, I1..I3)', () => {
+describe('lookupCertificate (CL-1..CL-9, D3, D4, D7, D11, D20, D22, I1..I3)', () => {
   const validPem =
     '-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\n-----END CERTIFICATE-----';
 
@@ -492,7 +492,7 @@ describe('lookupCertificate (CL-1..CL-9, D3, D4, D7, D11, D20..D23, I1..I3)', ()
     expect(sleeps).toEqual([]);
   });
 
-  it('fetches PEM from ?d=<id> with the 30s timeout and returns the Certificate envelope (D3, D4, D21)', async () => {
+  it('fetches PEM from ?d=<id> with the 30s timeout and returns the Certificate envelope (D3, D4)', async () => {
     const calls: Array<{ readonly url: string; readonly timeoutMs: number }> = [];
     const { ports } = makePorts(async (url, timeoutMs) => {
       calls.push({ url, timeoutMs });
@@ -525,7 +525,7 @@ describe('lookupCertificate (CL-1..CL-9, D3, D4, D7, D11, D20..D23, I1..I3)', ()
     ]);
   });
 
-  it('normalizes CRLF line endings and outer whitespace in PEM responses (CL-5, D23, I3)', async () => {
+  it('normalizes CRLF line endings and outer whitespace in PEM responses (CL-5, D11, I3)', async () => {
     const { ports } = makePorts(async () =>
       ok({
         status: 200,
@@ -640,7 +640,7 @@ describe('lookupCertificate (CL-1..CL-9, D3, D4, D7, D11, D20..D23, I1..I3)', ()
     expect(zeroRetryHarness.sleeps).toEqual([]);
   });
 
-  it('fails immediately without retrying on NOT_FOUND, PARSE_ERROR, and non-retryable HTTP errors (CL-6, CL-7, CL-9, D7, D11, D22, D23, I3)', async () => {
+  it('fails immediately without retrying on NOT_FOUND, PARSE_ERROR, and non-retryable HTTP errors (CL-6, CL-7, CL-9, D7, D11, D22, I3)', async () => {
     for (const response of [
       { status: 404, body: 'Not Found' },
       { status: 200, body: '   ' },

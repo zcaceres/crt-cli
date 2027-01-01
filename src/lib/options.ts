@@ -12,7 +12,7 @@ export type LibraryRuntimeOptions = {
 const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const defaultRandom = (): number => Math.random();
 
-/** Resolve library Base URL: explicit baseUrl > non-blank env.CRT_BASE_URL > default https://crt.sh/ (D8, D25, D40). */
+/** Resolve library Base URL: explicit baseUrl > non-blank env.CRT_BASE_URL > default https://crt.sh/ (D8, D40). */
 export const resolveLibraryBaseUrl = (
   explicitBaseUrl: string | undefined,
   env: LibraryEnv = process.env,

@@ -9,10 +9,7 @@ Slice specs are managed according to the project's **Work-tracking backend** sec
 
 External designs, flows, tickets, and documents referenced during this journey's design session.
 
-- [Legacy library barrel](../../../legacy/src/lib.ts): archived public TypeScript exports (`searchCertificates`, `searchMultipleDomains`, formatters, validators, Zod schemas, and `createServer`).
-- [Legacy README](../../../legacy/README.md): archived library usage examples and export reference table.
-- [Legacy library tests](../../../legacy/test/lib.test.ts): archived barrel export smoke checks and type/schema integration tests.
-- [Legacy package manifest](../../../legacy/package.json): archived `main` and `exports` entries pointing directly to `./src/lib.ts`.
+- [Node.js Package Entry Points](https://nodejs.org/api/packages.html#package-entry-points): ESM `exports` and subpath resolution conventions for `.` and `./mcp`.
 
 ## Shape
 

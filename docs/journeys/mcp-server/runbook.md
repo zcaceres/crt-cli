@@ -33,7 +33,7 @@ bun run test:integration    # live loopback HTTP and MCP transport subprocess te
 
 - [ ] Start `crt-mcp` (`bun run mcp` or `node --disable-warning=ExperimentalWarning src/mcp.ts`) from an MCP client (such as Claude Desktop, Claude Code, or MCP Inspector) and initialize → server reports `crt-cli` and lists `search_certificates`, `find_subdomains`, and `lookup_cert` with read-only open-world annotations. [MS-1, MS-7, D1, D30, D31, D37]
 - [ ] Call `search_certificates` for `example.com` with `excludeExpired: true` and `dedupe: true` → returns valid JSON entries with `entry_timestamp: null` and matching `structuredContent`. [MS-2, D2, D29, D36]
-- [ ] Call `lookup_cert` with a numeric `id` from the search output (both default `json` and `format: "pem"`) → returns validated PEM and `{ id, url, pem }` `structuredContent`. [MS-6, D3, D4, D21, D23, D32, I3]
+- [ ] Call `lookup_cert` with a numeric `id` from the search output (both default `json` and `format: "pem"`) → returns validated PEM and `{ id, url, pem }` `structuredContent`. [MS-6, D3, D4, D11, D32, I3]
 
 ### Live Streamable HTTP checks
 

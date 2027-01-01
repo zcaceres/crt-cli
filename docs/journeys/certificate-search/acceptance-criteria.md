@@ -3,7 +3,8 @@
 This journey serves Operators, Agents, and Library Consumers querying Certificate Transparency logs for one or more
 Domains. It starts when a caller invokes `search certificates` or `find subdomains` with Domains and search options, and
 ends when validated Certificate Entries, Deduplicated Entries, Subdomains, a Multi-Domain Result, or a structured
-refusal is returned. Currently implemented as the CLI harness ([plan](plan.md)).
+refusal is returned. Exercised via the CLI harness, `crt` CLI, `crt-mcp` MCP server, and `crt-cli` library
+([plan](plan.md)).
 
 System-wide rules and all referenced decisions (`D#`), open questions (`U#`), and invariants (`I#`) live in
 [`REQUIREMENTS.md`](../../../REQUIREMENTS.md). These criteria describe observable behavior for Operators, Agents, and
@@ -17,7 +18,7 @@ the same id for distinct cases or refusal reasons.
 
 ## Steps
 
-1. **Validate search inputs:** The caller supplies Domains, search options, retry settings, and an optional custom CT Log API base URL, and invalid request inputs are refused before any network request is sent.
+1. **Validate search inputs:** The caller supplies Domains, search options, retry settings, and an optional custom CT Log API Base URL, and invalid request inputs are refused before any network request is sent.
 2. **Search a single Domain:** `crt-cli` queries the configured CT Log API for Certificate Entries matching the normalized Domain with any requested wildcard or expired-certificate filters and parses the response.
 3. **Handle retries and upstream failures:** Transient CT Log API failures are retried with backoff up to the configured limit, while non-retryable HTTP errors and malformed responses fail immediately.
 4. **Derive Deduplicated Entries and Subdomains:** `crt-cli` derives Deduplicated Entries by serial number when requested, or derives sorted unique lowercase Subdomains during `find subdomains`.
@@ -57,41 +58,41 @@ Scenario: Overly long Domain is refused before calling the CT Log API
   Then the search is refused as an invalid Domain
   And no request is sent to the CT Log API
 
-@CS-2 @D2 @D8 @D16 @I2
-Scenario: Custom HTTPS CT Log API base URL with an optional path prefix is accepted
-  Given a compatible CT Log API mirror is available at an HTTPS base URL with a path prefix
-  When the caller runs search certificates with that custom base URL
-  Then the request is sent to that custom base URL
+@CS-2 @D2 @D8 @I2
+Scenario: Custom HTTPS CT Log API Base URL with an optional path prefix is accepted
+  Given a compatible CT Log API mirror is available at an HTTPS Base URL with a path prefix
+  When the caller runs search certificates with that custom Base URL
+  Then the request is sent to that custom Base URL
   And the matching Certificate Entries are returned
 
-@CS-2 @D8 @D16 @I2
-Scenario: Local loopback HTTP base URL is accepted
+@CS-2 @D8 @I2
+Scenario: Local loopback HTTP Base URL is accepted
   Given a local CT Log API proxy is available over HTTP on localhost or 127.0.0.1
-  When the caller runs search certificates with that loopback base URL
-  Then the request is sent to that loopback base URL
+  When the caller runs search certificates with that loopback Base URL
+  Then the request is sent to that loopback Base URL
 
 @CS-2 @D8 @I2
-Scenario: Non-loopback HTTP base URL is refused before calling the CT Log API
-  When the caller runs search certificates with an HTTP base URL for a remote host
-  Then the search is refused as an invalid base URL
+Scenario: Non-loopback HTTP Base URL is refused before calling the CT Log API
+  When the caller runs search certificates with an HTTP Base URL for a remote host
+  Then the search is refused as an invalid Base URL
   And no request is sent to the CT Log API
 
-@CS-2 @D8 @D16 @I2
+@CS-2 @D8 @I2
 Scenario: Base URL containing query parameters is refused
-  When the caller runs search certificates with a base URL containing a query string
-  Then the search is refused as an invalid base URL
+  When the caller runs search certificates with a Base URL containing a query string
+  Then the search is refused as an invalid Base URL
   And no request is sent to the CT Log API
 
-@CS-2 @D8 @D16 @I2
+@CS-2 @D8 @I2
 Scenario: Base URL containing a fragment is refused
-  When the caller runs search certificates with a base URL containing a hash fragment
-  Then the search is refused as an invalid base URL
+  When the caller runs search certificates with a Base URL containing a hash fragment
+  Then the search is refused as an invalid Base URL
   And no request is sent to the CT Log API
 
-@CS-2 @D8 @D16 @I2
+@CS-2 @D8 @I2
 Scenario: Base URL containing userinfo credentials is refused
-  When the caller runs search certificates with a base URL containing userinfo credentials
-  Then the search is refused as an invalid base URL
+  When the caller runs search certificates with a Base URL containing userinfo credentials
+  Then the search is refused as an invalid Base URL
   And no request is sent to the CT Log API
 
 @CS-3 @D7

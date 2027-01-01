@@ -1,4 +1,4 @@
-# CI-6, D12, D26: table format renders aligned columns and empty-results fallback
+# CI-6, D12: table format renders aligned columns and empty-results fallback
 > crt search example.com -e --format table
 exit 0
 out: ID           | Common Name                              | Not Before             | Not After              | Issuer
@@ -8,7 +8,7 @@ out: 9876543211   | example.com                              | 2025-11-01T00:00:
 exit 0
 out: No results found.
 
-# CI-6, D12, D26: CSV format outputs RFC 4180 rows quoting commas, quotes, newlines, null timestamp, and header-only when empty
+# CI-6, D12: CSV format outputs RFC 4180 rows quoting commas, quotes, newlines, null timestamp, and header-only when empty
 > reset
 the world is back to its fixtures
 > crt search example.com -w --format csv
@@ -23,7 +23,7 @@ out: Mail.Example.COM",9876543212,2025-04-15T08:00:00.000,2025-04-15T00:00:00,20
 exit 0
 out: issuer_ca_id,issuer_name,common_name,name_value,id,entry_timestamp,not_before,not_after,serial_number,result_count
 
-# CI-6, D12, D26, I4: search --format subdomains derives sorted unique lowercase Subdomains or empty message
+# CI-6, D12, I4: search --format subdomains derives sorted unique lowercase Subdomains or empty message
 > reset
 the world is back to its fixtures
 > crt search example.com -w -e --format subdomains
@@ -64,7 +64,7 @@ out: }
 > clock
 2026-01-05T09:00:01.500Z
 
-# CI-7, D12, D13, D14, D24, I1: multi-domain search isolates invalid Domains and upstream failures in sectioned stdout and exits 1
+# CI-7, D12, D13, D14, I1: multi-domain search isolates invalid Domains and upstream failures in sectioned stdout and exits 1
 > reset
 the world is back to its fixtures
 > ct-log fail-next http 404 1

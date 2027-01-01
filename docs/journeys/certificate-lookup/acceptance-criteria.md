@@ -2,8 +2,8 @@
 
 This journey serves Operators, Agents, and Library Consumers retrieving a single Certificate by its Certificate ID from
 the CT Log API. It starts when a caller invokes `lookup certificate` with a Certificate ID and optional request
-settings, and ends when a validated Certificate envelope or a structured refusal is returned. Currently implemented as
-the CLI harness ([plan](plan.md)).
+settings, and ends when a validated Certificate envelope or a structured refusal is returned. Exercised via the CLI
+harness, `crt` CLI, `crt-mcp` MCP server, and `crt-cli` library ([plan](plan.md)).
 
 System-wide rules and all referenced decisions (`D#`), open questions (`U#`), and invariants (`I#`) live in
 [`REQUIREMENTS.md`](../../../REQUIREMENTS.md). These criteria describe observable behavior for Operators, Agents, and
@@ -67,14 +67,14 @@ Scenario: Certificate ID exceeding the safe integer limit is refused before call
   Then the lookup is refused as an invalid Certificate ID
   And no request is sent to the CT Log API
 
-@CL-2 @D2 @D8 @D16 @I2
+@CL-2 @D2 @D8 @I2
 Scenario: Custom HTTPS CT Log API Base URL with an optional path prefix is accepted
   Given a compatible CT Log API mirror is available at an HTTPS Base URL with a path prefix
   When the caller runs lookup certificate with that custom Base URL
   Then the request is sent to that custom Base URL
   And the matching Certificate is returned
 
-@CL-2 @D8 @D16 @I2
+@CL-2 @D8 @I2
 Scenario: Local loopback HTTP Base URL is accepted
   Given a local CT Log API proxy is available over HTTP on localhost
   When the caller runs lookup certificate with that loopback Base URL
@@ -86,19 +86,19 @@ Scenario: Non-loopback HTTP Base URL is refused before calling the CT Log API
   Then the lookup is refused as an invalid Base URL
   And no request is sent to the CT Log API
 
-@CL-2 @D8 @D16 @I2
+@CL-2 @D8 @I2
 Scenario: Base URL containing query parameters is refused
   When the caller runs lookup certificate with a Base URL containing a query string
   Then the lookup is refused as an invalid Base URL
   And no request is sent to the CT Log API
 
-@CL-2 @D8 @D16 @I2
+@CL-2 @D8 @I2
 Scenario: Base URL containing a fragment is refused
   When the caller runs lookup certificate with a Base URL containing a hash fragment
   Then the lookup is refused as an invalid Base URL
   And no request is sent to the CT Log API
 
-@CL-2 @D8 @D16 @I2
+@CL-2 @D8 @I2
 Scenario: Base URL containing userinfo credentials is refused
   When the caller runs lookup certificate with a Base URL containing userinfo credentials
   Then the lookup is refused as an invalid Base URL
@@ -120,21 +120,21 @@ Scenario: Out-of-range retry base delay is refused before calling the CT Log API
 ## 2. Fetch and validate the Certificate
 
 ```gherkin
-@CL-4 @D2 @D3 @D4 @D21 @D23 @I3
+@CL-4 @D2 @D3 @D4 @D11 @I3
 Scenario: Looking up a Certificate ID fetches PEM from the default CT Log API and returns a Certificate envelope
   Given the default CT Log API holds a valid PEM document for a Certificate ID
   When the caller runs lookup certificate for that Certificate ID
   Then the PEM download request targets the default CT Log API
   And the returned Certificate contains the Certificate ID, the default certificate page URL, and the validated PEM document
 
-@CL-4 @D2 @D3 @D4 @D8 @D16 @D21 @D23 @I2 @I3
+@CL-4 @D2 @D3 @D4 @D8 @D11 @I2 @I3
 Scenario: Looking up a Certificate ID against a custom Base URL returns that Base URL in the Certificate envelope
   Given a compatible CT Log API mirror holds a valid PEM document for a Certificate ID
   When the caller runs lookup certificate with that custom Base URL
   Then the PEM download request targets that custom Base URL
   And the returned Certificate contains that custom Base URL certificate page URL and the validated PEM document
 
-@CL-5 @D11 @D23 @I3
+@CL-5 @D11 @I3
 Scenario: Valid PEM response with CRLF line endings and surrounding whitespace is normalized
   Given the CT Log API returns a valid PEM document with CRLF line endings and surrounding whitespace
   When the caller runs lookup certificate for that Certificate ID
@@ -165,35 +165,35 @@ Scenario: HTTP 404 response fails immediately as not found
   Then only a single attempt is sent to the CT Log API
   And the lookup fails as not found
 
-@CL-7 @D11 @D23 @I3
+@CL-7 @D11 @I3
 Scenario: Plain non-PEM response fails immediately with a parse error
   Given the CT Log API responds successfully with plain text that is neither HTML nor PEM
   When the caller runs lookup certificate for that Certificate ID
   Then only a single attempt is sent to the CT Log API
   And the lookup fails with a parse error
 
-@CL-7 @D11 @D23 @I3
+@CL-7 @D11 @I3
 Scenario: PEM markers with an empty body fail immediately with a parse error
   Given the CT Log API responds successfully with PEM certificate markers enclosing no base64 content
   When the caller runs lookup certificate for that Certificate ID
   Then only a single attempt is sent to the CT Log API
   And the lookup fails with a parse error
 
-@CL-7 @D11 @D23 @I3
+@CL-7 @D11 @I3
 Scenario: PEM markers containing invalid base64 content fail immediately with a parse error
   Given the CT Log API responds successfully with PEM certificate markers enclosing invalid base64 lines
   When the caller runs lookup certificate for that Certificate ID
   Then only a single attempt is sent to the CT Log API
   And the lookup fails with a parse error
 
-@CL-7 @D11 @D23 @I3
+@CL-7 @D11 @I3
 Scenario: Response with extra text outside the PEM block fails immediately with a parse error
   Given the CT Log API responds successfully with extra non-whitespace text outside the PEM certificate block
   When the caller runs lookup certificate for that Certificate ID
   Then only a single attempt is sent to the CT Log API
   And the lookup fails with a parse error
 
-@CL-7 @D11 @D23 @I3
+@CL-7 @D11 @I3
 Scenario: Response containing multiple PEM blocks fails immediately with a parse error
   Given the CT Log API responds successfully with more than one PEM certificate block
   When the caller runs lookup certificate for that Certificate ID

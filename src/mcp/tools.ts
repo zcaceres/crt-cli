@@ -84,7 +84,7 @@ const toPlainEntry = (entry: CertificateEntry) => ({
   result_count: entry.result_count,
 });
 
-/** Resolve CT Log API Base URL for MCP tools: explicit tool baseUrl > non-blank CRT_BASE_URL > default (D8, D25, D37). */
+/** Resolve CT Log API Base URL for MCP tools: explicit tool baseUrl > non-blank CRT_BASE_URL > default (D8, D37). */
 export const resolveMcpBaseUrl = (
   toolBaseUrl: string | undefined,
   env: Readonly<Record<string, string | undefined>>,
@@ -184,7 +184,7 @@ export const handleSearchCertificates = async (
   };
 };
 
-/** Handle MCP `find_subdomains` calls with uniform validation and flat structured output (D6, D12, D18, D26, D31, D34, D36). */
+/** Handle MCP `find_subdomains` calls with uniform validation and flat structured output (D6, D12, D18, D31, D34, D36). */
 export const handleFindSubdomains = async (
   input: FindSubdomainsInput,
   runtime: McpRuntime,
@@ -213,7 +213,7 @@ export const handleFindSubdomains = async (
   };
 };
 
-/** Handle MCP `lookup_cert` calls returning formatted certificate text and structured `{ id, url, pem }` (D3, D4, D20-D23, D31, D32, D34, D36). */
+/** Handle MCP `lookup_cert` calls returning formatted certificate text and structured `{ id, url, pem }` (D3, D4, D11, D20, D22, D31, D32, D34, D36). */
 export const handleLookupCert = async (input: LookupCertInput, runtime: McpRuntime): Promise<CallToolResult> => {
   const baseUrl = resolveMcpBaseUrl(input.baseUrl, runtime.env ?? {});
   const ports = runtime.certPorts ?? runtime.ports;
