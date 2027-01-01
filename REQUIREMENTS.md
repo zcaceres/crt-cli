@@ -12,7 +12,7 @@ Each journey's user-visible behavior lives in its acceptance criteria, which ref
 - **Certificate Lookup:** core `lookup certificate` by Certificate ID, PEM retrieval from the CT Log API with retry handling, strict PEM validation, and structured envelope output ([acceptance criteria](docs/journeys/certificate-lookup/acceptance-criteria.md)).
 - **CLI Interface:** Operator-facing `crt` CLI commands (`search`, `subdomains`, `cert`), output formatters (`json`, `table`, `csv`, `subdomains`, `pem`), `--base-url` and `CRT_BASE_URL` configuration, `--describe`, structured `stderr` errors, and exit codes ([acceptance criteria](docs/journeys/cli-interface/acceptance-criteria.md)).
 - **MCP Server:** Agent-facing `crt-mcp` MCP server (stdio and stateless Streamable HTTP) exposing `search_certificates`, `find_subdomains`, and `lookup_cert` with modern MCP annotations, structured outputs, uniform validation, and structured MCP errors ([acceptance criteria](docs/journeys/mcp-server/acceptance-criteria.md)).
-- **Library API:** Library Consumer-facing TypeScript exports providing `Result`-returning operations, formatters, Zod schemas, types, and `createServer` *(planned)*.
+- **Library API:** Library Consumer-facing TypeScript exports (`crt-cli` and `crt-cli/mcp`) providing zero-config `Result`-returning operations, `createClient`, pure validators and typed URL builders, derivations, formatters, Zod schemas, types, and MCP embedding helpers ([acceptance criteria](docs/journeys/library-api/acceptance-criteria.md)).
 - **Release Packaging:** GitHub Actions CI verification and automated Bun standalone binary builds and releases for Linux, macOS, and Windows *(planned)*.
 
 ## Sources
@@ -96,7 +96,7 @@ behavior rather than as a `D#`.
 - The `crt` CLI provides `search`, `subdomains`, `cert`, and `--describe` commands, supporting `json` (default), `table`, RFC 4180 CRLF `csv` (quoting `,`, `"`, `\n`, and `\r`), and `subdomains` output formats for search (preserving legacy empty-result text), and `json` (default) and `pem` output formats for certificate lookup (D1, D4, D12, D26, D27).
 - The `crt` CLI accepts `--base-url` globally or per network command (treating blank `CRT_BASE_URL` as unset), preserves legacy help/version/flags-only/`--` behavior, prints CLI and single-domain errors as JSON `{ error, code }` to `stderr` with exit 1, and prints multi-domain grouped results and per-domain errors (including `INVALID_DOMAIN`) to `stdout` with exit 1 whenever any domain failed (D8, D13, D14, D24, D25, D28).
 - The `crt-mcp` MCP server supports both stdio (default) and stateless Streamable HTTP transports (`--http` or `MCP_TRANSPORT=http`, defaulting to `127.0.0.1:3000` at `/mcp` with loopback `Host`/`Origin` checks and `GET /health`), identifies itself as `crt-cli`, and exposes `search_certificates`, `find_subdomains`, and `lookup_cert` with strict flat input schemas, complete read-only/open-world tool annotations, flat cross-vendor `outputSchema` + `structuredContent` alongside text content (omitted when `isError: true`), uniform validation, retry options, custom base URL precedence (`baseUrl` > non-blank `CRT_BASE_URL` > `https://crt.sh/`), and `Error [CODE]: <message>` tool errors (D1, D6, D7, D8, D25, D30, D31, D32, D33, D34, D35, D36, D37).
-- The TypeScript library exports `Result`-returning operations, pure derivation and formatting functions, Zod schemas, TypeScript types, and `createServer` without throwing domain/API errors (D1, D9).
+- The TypeScript library exposes direct TypeScript entrypoints (`"."` and `"./mcp"`) exporting canonical `Result`-returning zero-config operations (`searchCertificates`, `searchMultiDomainCertificates`, `findSubdomains`, `lookupCertificate`), `createClient`, `Result`/`ok`/`err`, nominal types, pure validators and typed URL builders, derivation and formatting functions, Zod schemas, TypeScript types, and MCP embedding helpers (`createServer`, `createDefaultMcpRuntime`, `handleStreamableHttpRequest`, `startHttpServer`, `startStdioServer`) without throwing domain or API errors (D1, D9, D38, D39, D40, D41, D42, D43, D44).
 
 ## Non-Functional Requirements
 
@@ -278,6 +278,34 @@ question is resolved.
 ### D37. MCP server identity and `CRT_BASE_URL` fallback
 
 - **Decided (2026-12-30):** The MCP server identifies itself with name `"crt-cli"` and the version from `package.json`, and resolves CT Log API Base URLs using explicit tool `baseUrl` > non-blank `CRT_BASE_URL` > `https://crt.sh/` (matching D8 and D25).
+
+### D38. Zero-config library operations and reusable `createClient` factory
+
+- **Decided (2026-12-31):** Top-level async library operations (`searchCertificates`, `searchMultiDomainCertificates`, `findSubdomains`, `lookupCertificate`) accept `(input, options?)` backed by live HTTP (`fetch`), system timers, and `CRT_BASE_URL` by default while supporting optional dependency injection (`fetch`, `ports`, `env`). The library also exports a `createClient(defaults?)` factory exposing the same four `Result`-returning operations with shared defaults where per-call options override client defaults.
+
+### D39. Canonical Terminology library export naming
+
+- **Decided (2026-12-31):** The TypeScript library exports canonical names aligned with Terminology and the rebuilt core (`CertificateEntrySchema`, `CertificateEntriesSchema`, `CertificateEntry`, `Certificate`, `dedupeEntries`, `extractSubdomains`, `parseDomain`, `parseBaseUrl`, `parseCertificateId`, `parseRetryPolicy`, `buildSearchUrl`, `buildCertificatePageUrl`, `buildCertificatePemUrl`, `searchCertificates`, `searchMultiDomainCertificates`, `findSubdomains`, `lookupCertificate`, and all entry, certificate, multi-domain, and error formatters) without legacy alias duplicates.
+
+### D40. Library `CRT_BASE_URL` environment precedence
+
+- **Decided (2026-12-31):** Async library operations resolve the CT Log API Base URL using explicit per-call `baseUrl` > client default `baseUrl` (when using `createClient`) > non-blank `CRT_BASE_URL` from the configured `env` (defaulting to `process.env`) > `https://crt.sh/` (aligning with D8, D25, and D37). Callers can pass an explicit `env` map (such as `{}`) to override or isolate environment lookup deterministically.
+
+### D41. Library MCP server embedding exports
+
+- **Decided (2026-12-31):** In addition to `createServer`, the TypeScript library exports `createDefaultMcpRuntime`, `handleStreamableHttpRequest`, `startHttpServer`, and `startStdioServer` (along with their public TypeScript types) so Library Consumers can embed both stdio and stateless Streamable HTTP MCP servers programmatically (D1, D30, D35).
+
+### D42. Direct TypeScript package entrypoints (`.` and `./mcp`)
+
+- **Decided (2026-12-31):** `package.json` exposes direct TypeScript source entrypoints via `"main": "./src/lib.ts"` and `"exports": { ".": "./src/lib.ts", "./mcp": "./src/mcp/index.ts" }`, running natively on Node >= 22.18 and Bun without a separate build step (D10). Compiled JS and `.d.ts` output (`dist/`) is deferred unless npm publishing for older runtimes is added later.
+
+### D43. Typed pure validators, builders, and `Result` exports
+
+- **Decided (2026-12-31):** The library exports `Result`, `ok`, `err`, and the nominal types `Domain`, `BaseUrl`, and `CertificateId` (types only, without unchecked cast constructors) alongside pure validators (`parseDomain`, `parseBaseUrl`, `parseCertificateId`, `parseRetryPolicy`, `parseSearchResponse`, `parseCertificatePem`) and typed URL builders (`buildSearchUrl`, `buildCertificatePageUrl`, `buildCertificatePemUrl`). Requiring validated nominal types at compile time prevents unvalidated strings from reaching URL builders (enforcing I1 and I2).
+
+### D44. Non-throwing `createClient` with per-call effective option validation
+
+- **Decided (2026-12-31):** `createClient(defaults?)` returns a configured client directly without throwing (D9) and validates the merged effective options (`per-call > client default > non-blank CRT_BASE_URL > system default`) on each operation call before any CT Log API request (I1, I2). Transport overrides follow `per-call ports > per-call fetch > client ports > client fetch > live HTTP defaults`, and within the same options object `ports` takes precedence over `fetch`.
 
 ## Undecided Questions
 

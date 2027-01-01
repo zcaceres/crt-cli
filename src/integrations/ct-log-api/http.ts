@@ -1,7 +1,7 @@
 import type { CtLogApiPort } from '../../certificates/ports.ts';
 import { err, ok } from '../../shared/types.ts';
 
-type FetchLike = (input: string, init?: { readonly signal?: AbortSignal }) => Promise<Response>;
+export type FetchLike = (input: string, init?: { readonly signal?: AbortSignal }) => Promise<Response>;
 
 const isTimeoutError = (error: unknown): boolean =>
   error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');

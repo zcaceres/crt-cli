@@ -2,22 +2,16 @@
 
 import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { evaluateMcpCliImmediate, parseMcpCliArgs } from './mcp/config.ts';
 import { startHttpServer } from './mcp/http.ts';
-import { createServer } from './mcp/server.ts';
-import { createDefaultMcpRuntime, type McpRuntime } from './mcp/tools.ts';
+import { startStdioServer } from './mcp/stdio.ts';
+import { createDefaultMcpRuntime } from './mcp/tools.ts';
+
+export { startStdioServer } from './mcp/stdio.ts';
 
 export type McpMainDeps = {
   readonly startHttp?: typeof startHttpServer;
   readonly startStdio?: typeof startStdioServer;
-};
-
-/** Start the `crt-cli` MCP server over standard input/output (D1, D10, D30, D37). */
-export const startStdioServer = async (runtime?: McpRuntime): Promise<void> => {
-  const server = createServer(runtime);
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
 };
 
 /** Run the `crt-mcp` CLI entrypoint, handling `--help`/`--version`/errors or starting stdio or Streamable HTTP (MS-7, MS-11). */
