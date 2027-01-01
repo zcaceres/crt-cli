@@ -12,6 +12,7 @@ import {
 } from '../../src/certificates/runner.ts';
 import { err, ok, type Result } from '../../src/shared/types.ts';
 import type { Command } from '../command.ts';
+import { makeCertPorts, makeSearchPorts } from './shared.ts';
 
 const SEARCH_USAGE =
   'search-certificates <domains...> [--batch] [--wildcard] [--exclude-expired] [--dedupe] [--base-url <url>] [--retries <n>] [--retry-delay <ms>]';
@@ -44,15 +45,53 @@ const pluralEntries = (count: number): string => `${count} ${count === 1 ? 'entr
 
 const parseBase10Int = (raw: string): number => (/^\d+$/.test(raw) ? Number(raw) : Number.NaN);
 
+type MutableHarnessNetworkFlags = {
+  baseUrl: string | undefined;
+  maxRetries: number | undefined;
+  retryDelayMs: number | undefined;
+};
+
+const createHarnessNetworkFlags = (): MutableHarnessNetworkFlags => ({
+  baseUrl: undefined,
+  maxRetries: undefined,
+  retryDelayMs: undefined,
+});
+
+const tryParseHarnessNetworkFlag = (
+  token: string,
+  args: readonly string[],
+  index: number,
+  usage: string,
+  acc: MutableHarnessNetworkFlags,
+): Result<boolean, string> => {
+  if (token !== '--base-url' && token !== '--retries' && token !== '--retry-delay') {
+    return ok(false);
+  }
+  const next = args[index + 1];
+  if (next === undefined || next.startsWith('--')) return err(`usage: ${usage}`);
+  if (token === '--base-url') {
+    acc.baseUrl = next;
+  } else if (token === '--retries') {
+    acc.maxRetries = parseBase10Int(next);
+  } else {
+    acc.retryDelayMs = parseBase10Int(next);
+  }
+  return ok(true);
+};
+
+const buildHarnessNetworkOptions = (acc: MutableHarnessNetworkFlags): LookupCertificateRequestOptions => ({
+  ...(acc.baseUrl !== undefined ? { baseUrl: acc.baseUrl } : {}),
+  ...(acc.maxRetries !== undefined ? { maxRetries: acc.maxRetries } : {}),
+  ...(acc.retryDelayMs !== undefined ? { retryDelayMs: acc.retryDelayMs } : {}),
+});
+
 const parseSearchArgs = (args: readonly string[]): Result<ParsedSearchArgs, string> => {
   const domains: string[] = [];
   let batch = false;
   let wildcard = false;
   let excludeExpired = false;
   let dedupe = false;
-  let baseUrl: string | undefined;
-  let maxRetries: number | undefined;
-  let retryDelayMs: number | undefined;
+  const network = createHarnessNetworkFlags();
 
   for (let i = 0; i < args.length; i++) {
     const token = args[i];
@@ -65,25 +104,16 @@ const parseSearchArgs = (args: readonly string[]): Result<ParsedSearchArgs, stri
       excludeExpired = true;
     } else if (token === '--dedupe') {
       dedupe = true;
-    } else if (token === '--base-url') {
-      const next = args[i + 1];
-      if (next === undefined || next.startsWith('--')) return err(`usage: ${SEARCH_USAGE}`);
-      baseUrl = next;
-      i++;
-    } else if (token === '--retries') {
-      const next = args[i + 1];
-      if (next === undefined || next.startsWith('--')) return err(`usage: ${SEARCH_USAGE}`);
-      maxRetries = parseBase10Int(next);
-      i++;
-    } else if (token === '--retry-delay') {
-      const next = args[i + 1];
-      if (next === undefined || next.startsWith('--')) return err(`usage: ${SEARCH_USAGE}`);
-      retryDelayMs = parseBase10Int(next);
-      i++;
-    } else if (token.startsWith('--')) {
-      return err(`unknown flag: "${token}"`);
     } else {
-      domains.push(token);
+      const consumed = tryParseHarnessNetworkFlag(token, args, i, SEARCH_USAGE, network);
+      if (!consumed.ok) return consumed;
+      if (consumed.value) {
+        i++;
+      } else if (token.startsWith('--')) {
+        return err(`unknown flag: "${token}"`);
+      } else {
+        domains.push(token);
+      }
     }
   }
 
@@ -91,9 +121,7 @@ const parseSearchArgs = (args: readonly string[]): Result<ParsedSearchArgs, stri
     wildcard,
     excludeExpired,
     dedupe,
-    ...(baseUrl !== undefined ? { baseUrl } : {}),
-    ...(maxRetries !== undefined ? { maxRetries } : {}),
-    ...(retryDelayMs !== undefined ? { retryDelayMs } : {}),
+    ...buildHarnessNetworkOptions(network),
   };
 
   return ok({ domains, batch, options });
@@ -102,29 +130,18 @@ const parseSearchArgs = (args: readonly string[]): Result<ParsedSearchArgs, stri
 const parseSubdomainsArgs = (args: readonly string[]): Result<ParsedSubdomainsArgs, string> => {
   let domain: string | undefined;
   let excludeExpired = false;
-  let baseUrl: string | undefined;
-  let maxRetries: number | undefined;
-  let retryDelayMs: number | undefined;
+  const network = createHarnessNetworkFlags();
 
   for (let i = 0; i < args.length; i++) {
     const token = args[i];
     if (token === undefined) continue;
     if (token === '--exclude-expired') {
       excludeExpired = true;
-    } else if (token === '--base-url') {
-      const next = args[i + 1];
-      if (next === undefined || next.startsWith('--')) return err(`usage: ${SUBDOMAINS_USAGE}`);
-      baseUrl = next;
-      i++;
-    } else if (token === '--retries') {
-      const next = args[i + 1];
-      if (next === undefined || next.startsWith('--')) return err(`usage: ${SUBDOMAINS_USAGE}`);
-      maxRetries = parseBase10Int(next);
-      i++;
-    } else if (token === '--retry-delay') {
-      const next = args[i + 1];
-      if (next === undefined || next.startsWith('--')) return err(`usage: ${SUBDOMAINS_USAGE}`);
-      retryDelayMs = parseBase10Int(next);
+      continue;
+    }
+    const consumed = tryParseHarnessNetworkFlag(token, args, i, SUBDOMAINS_USAGE, network);
+    if (!consumed.ok) return consumed;
+    if (consumed.value) {
       i++;
     } else if (token.startsWith('--')) {
       return err(`unknown flag: "${token}"`);
@@ -137,9 +154,7 @@ const parseSubdomainsArgs = (args: readonly string[]): Result<ParsedSubdomainsAr
 
   const options: FindSubdomainsRequestOptions = {
     excludeExpired,
-    ...(baseUrl !== undefined ? { baseUrl } : {}),
-    ...(maxRetries !== undefined ? { maxRetries } : {}),
-    ...(retryDelayMs !== undefined ? { retryDelayMs } : {}),
+    ...buildHarnessNetworkOptions(network),
   };
 
   return ok({ domain: domain ?? '', options });
@@ -147,27 +162,14 @@ const parseSubdomainsArgs = (args: readonly string[]): Result<ParsedSubdomainsAr
 
 const parseLookupArgs = (args: readonly string[]): Result<ParsedLookupArgs, string> => {
   let id: string | undefined;
-  let baseUrl: string | undefined;
-  let maxRetries: number | undefined;
-  let retryDelayMs: number | undefined;
+  const network = createHarnessNetworkFlags();
 
   for (let i = 0; i < args.length; i++) {
     const token = args[i];
     if (token === undefined) continue;
-    if (token === '--base-url') {
-      const next = args[i + 1];
-      if (next === undefined || next.startsWith('--')) return err(`usage: ${LOOKUP_USAGE}`);
-      baseUrl = next;
-      i++;
-    } else if (token === '--retries') {
-      const next = args[i + 1];
-      if (next === undefined || next.startsWith('--')) return err(`usage: ${LOOKUP_USAGE}`);
-      maxRetries = parseBase10Int(next);
-      i++;
-    } else if (token === '--retry-delay') {
-      const next = args[i + 1];
-      if (next === undefined || next.startsWith('--')) return err(`usage: ${LOOKUP_USAGE}`);
-      retryDelayMs = parseBase10Int(next);
+    const consumed = tryParseHarnessNetworkFlag(token, args, i, LOOKUP_USAGE, network);
+    if (!consumed.ok) return consumed;
+    if (consumed.value) {
       i++;
     } else if (token.startsWith('--')) {
       return err(`unknown flag: "${token}"`);
@@ -178,13 +180,7 @@ const parseLookupArgs = (args: readonly string[]): Result<ParsedLookupArgs, stri
     }
   }
 
-  const options: LookupCertificateRequestOptions = {
-    ...(baseUrl !== undefined ? { baseUrl } : {}),
-    ...(maxRetries !== undefined ? { maxRetries } : {}),
-    ...(retryDelayMs !== undefined ? { retryDelayMs } : {}),
-  };
-
-  return ok({ id: id ?? '', options });
+  return ok({ id: id ?? '', options: buildHarnessNetworkOptions(network) });
 };
 
 export const searchCertificates: Command = {
@@ -195,7 +191,7 @@ export const searchCertificates: Command = {
     const parsed = parseSearchArgs(args);
     if (!parsed.ok) return err(parsed.error);
 
-    const ports = { ctLogApi: world.ctLogApi.fetchSearch, sleep: world.sleep, random: world.random };
+    const ports = makeSearchPorts(world);
 
     if (parsed.value.batch || parsed.value.domains.length > 1) {
       const multi = await searchMultiDomainCertificates(ports, parsed.value.domains, parsed.value.options);
@@ -239,11 +235,7 @@ export const findSubdomains: Command = {
     const parsed = parseSubdomainsArgs(args);
     if (!parsed.ok) return err(parsed.error);
 
-    const result = await runFindSubdomains(
-      { ctLogApi: world.ctLogApi.fetchSearch, sleep: world.sleep, random: world.random },
-      parsed.value.domain,
-      parsed.value.options,
-    );
+    const result = await runFindSubdomains(makeSearchPorts(world), parsed.value.domain, parsed.value.options);
     if (!result.ok) {
       return err(`[${result.error.code}] ${result.error.message}`);
     }
@@ -262,11 +254,7 @@ export const lookupCertificate: Command = {
     const parsed = parseLookupArgs(args);
     if (!parsed.ok) return err(parsed.error);
 
-    const result = await runLookupCertificate(
-      { ctLogApi: world.ctLogApi.fetchCertificate, sleep: world.sleep, random: world.random },
-      parsed.value.id,
-      parsed.value.options,
-    );
+    const result = await runLookupCertificate(makeCertPorts(world), parsed.value.id, parsed.value.options);
     if (!result.ok) {
       return err(`[${result.error.code}] ${result.error.message}`);
     }

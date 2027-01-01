@@ -1,20 +1,10 @@
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { resolveMcpCliAction } from '../../src/mcp/config.ts';
 import { handleStreamableHttpRequest } from '../../src/mcp/http.ts';
-import { createServer } from '../../src/mcp/server.ts';
-import type { McpRuntime } from '../../src/mcp/tools.ts';
 import { err, ok } from '../../src/shared/types.ts';
 import type { Command } from '../command.ts';
 import type { World } from '../world.ts';
-
-const prefixLines = (prefix: string, text: string): readonly string[] => {
-  if (text.length === 0) return [];
-  return text
-    .replace(/\r\n/g, '\n')
-    .split('\n')
-    .map((line) => (line.length === 0 ? `${prefix}:` : `${prefix}: ${line}`));
-};
+import { makeWorldMcpRuntime, prefixLines, withInMemoryMcpClient, worldEnv } from './shared.ts';
 
 const extractFirstText = (result: unknown): string => {
   if (typeof result !== 'object' || result === null || !('content' in result)) return '';
@@ -28,23 +18,8 @@ const extractFirstText = (result: unknown): string => {
 const isJsonObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const makeWorldRuntime = (world: World): McpRuntime => ({
-  ports: { ctLogApi: world.ctLogApi.fetchSearch, sleep: world.sleep, random: world.random },
-  certPorts: { ctLogApi: world.ctLogApi.fetchCertificate, sleep: world.sleep, random: world.random },
-  env: Object.fromEntries(world.env.entries()),
-});
-
-const withMcpClient = async <T>(world: World, fn: (client: Client) => Promise<T>): Promise<T> => {
-  const server = createServer(makeWorldRuntime(world));
-  const client = new Client({ name: 'harness-agent', version: '1.0.0' });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await Promise.all([client.connect(clientTransport), server.connect(serverTransport)]);
-  try {
-    return await fn(client);
-  } finally {
-    await Promise.all([client.close(), server.close()]);
-  }
-};
+const withMcpClient = <T>(world: World, fn: (client: Client) => Promise<T>): Promise<T> =>
+  withInMemoryMcpClient(world, 'harness-agent', fn);
 
 const formatJsonRpcSummary = (rawBody: string): string => {
   let parsed: unknown;
@@ -76,7 +51,7 @@ export const mcp: Command = {
   run: async (args, world) => {
     const subcommand = args[0];
     if (subcommand === 'cli') {
-      const action = resolveMcpCliAction(args.slice(1), Object.fromEntries(world.env.entries()));
+      const action = resolveMcpCliAction(args.slice(1), worldEnv(world));
       switch (action.kind) {
         case 'exit':
           return ok([
@@ -140,7 +115,7 @@ export const mcp: Command = {
         ...(bodyText !== undefined ? { body: bodyText } : {}),
       });
       const response = await handleStreamableHttpRequest(request, {
-        runtime: makeWorldRuntime(world),
+        runtime: makeWorldMcpRuntime(world),
         enforceLoopbackProtection: true,
         hostHeaderOverride: hostHeader,
       });
