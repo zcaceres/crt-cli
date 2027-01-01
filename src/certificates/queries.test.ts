@@ -1,14 +1,18 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { BaseUrl, CertificateId, Domain } from '../shared/types.ts';
-import type { CertificateEntry } from './nouns.ts';
+import { type CertificateEntry, DEFAULT_BASE_URL } from './nouns.ts';
 import {
+  buildCertificatePageUrl,
+  buildCertificatePemUrl,
   buildSearchUrl,
   computeBackoffDelayMs,
   dedupeEntries,
   extractSubdomains,
   isRetryableStatus,
   parseBaseUrl,
+  parseCertificateId,
+  parseCertificatePem,
   parseDomain,
   parseRetryPolicy,
   parseSearchResponse,
@@ -742,6 +746,325 @@ describe('planMultiDomainBatch (CS-12, D14, D15, D19, I1)', () => {
               expect(item.error.code).toBe('INVALID_DOMAIN');
             }
           }
+        }
+      }),
+      { numRuns: 150 },
+    );
+  });
+});
+
+describe('parseCertificateId (CL-1, D6, D20, I1)', () => {
+  it('accepts positive safe integers as numbers or trimmed canonical digit strings', () => {
+    expect(parseCertificateId(1)).toEqual({ ok: true, value: CertificateId(1) });
+    expect(parseCertificateId(9876543210)).toEqual({ ok: true, value: CertificateId(9876543210) });
+    expect(parseCertificateId(Number.MAX_SAFE_INTEGER)).toEqual({
+      ok: true,
+      value: CertificateId(Number.MAX_SAFE_INTEGER),
+    });
+    expect(parseCertificateId('9876543210')).toEqual({ ok: true, value: CertificateId(9876543210) });
+    expect(parseCertificateId('  42 \n')).toEqual({ ok: true, value: CertificateId(42) });
+  });
+
+  it('rejects empty, zero, negative, leading-zero, non-numeric, decimal, and unsafe Certificate IDs', () => {
+    expect(parseCertificateId('')).toEqual({
+      ok: false,
+      error: { code: 'INVALID_CERT_ID', message: 'Certificate ID must not be empty' },
+    });
+    expect(parseCertificateId('   ')).toEqual({
+      ok: false,
+      error: { code: 'INVALID_CERT_ID', message: 'Certificate ID must not be empty' },
+    });
+    for (const bad of ['0', '-5', '+5', '0123', 'abc', '12.3', '1e5', '9007199254740992']) {
+      expect(parseCertificateId(bad)).toEqual({
+        ok: false,
+        error: { code: 'INVALID_CERT_ID', message: `Invalid certificate ID: ${bad}` },
+      });
+    }
+    for (const badNum of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(parseCertificateId(badNum)).toEqual({
+        ok: false,
+        error: { code: 'INVALID_CERT_ID', message: `Invalid certificate ID: ${badNum}` },
+      });
+    }
+  });
+
+  it('property (D20, I1): round-trips all positive safe integers across string/number and whitespace, and rejects invalid inputs', async () => {
+    await fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: Number.MAX_SAFE_INTEGER }),
+        fc.constantFrom('', ' ', '  ', '\t'),
+        fc.constantFrom('', ' ', '\n'),
+        (n, lead, trail) => {
+          expect(parseCertificateId(n)).toEqual({ ok: true, value: CertificateId(n) });
+          expect(parseCertificateId(`${lead}${n}${trail}`)).toEqual({ ok: true, value: CertificateId(n) });
+        },
+      ),
+      { numRuns: 150 },
+    );
+
+    const invalidNumberArb = fc.oneof(
+      fc.integer({ min: -1_000_000, max: 0 }),
+      fc.double({ min: 0.01, max: 1000, noNaN: true }).filter((n) => !Number.isInteger(n)),
+      fc.constantFrom(Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1),
+    );
+    await fc.assert(
+      fc.property(invalidNumberArb, (bad) => {
+        const result = parseCertificateId(bad);
+        expect(result.ok).toBe(false);
+        if (!result.ok) expect(result.error.code).toBe('INVALID_CERT_ID');
+      }),
+      { numRuns: 150 },
+    );
+
+    const leadingZeroArb = fc
+      .tuple(
+        fc.array(fc.constant('0'), { minLength: 1, maxLength: 4 }).map((z) => z.join('')),
+        fc.integer({ min: 0, max: 999_999 }),
+      )
+      .map(([zeros, n]) => `${zeros}${n}`);
+    await fc.assert(
+      fc.property(leadingZeroArb, (bad) => {
+        const result = parseCertificateId(bad);
+        expect(result.ok).toBe(false);
+        if (!result.ok) expect(result.error.code).toBe('INVALID_CERT_ID');
+      }),
+      { numRuns: 100 },
+    );
+
+    const nonDigitStringArb = fc.string({ minLength: 1, maxLength: 30 }).filter((s) => !/^\s*[1-9]\d*\s*$/.test(s));
+    await fc.assert(
+      fc.property(nonDigitStringArb, (bad) => {
+        const result = parseCertificateId(bad);
+        expect(result.ok).toBe(false);
+        if (!result.ok) expect(result.error.code).toBe('INVALID_CERT_ID');
+      }),
+      { numRuns: 150 },
+    );
+  });
+});
+
+describe('buildCertificatePageUrl and buildCertificatePemUrl (CL-2, CL-4, D2, D3, D21, I2)', () => {
+  it('builds default and custom Base URL certificate page and PEM URLs', () => {
+    const id = CertificateId(9876543210);
+    expect(buildCertificatePageUrl(id)).toBe('https://crt.sh/?id=9876543210');
+    expect(buildCertificatePemUrl(id)).toBe('https://crt.sh/?id=9876543210&opt=pem');
+
+    const mirror = BaseUrl('https://ctlogs.dev/mirror');
+    expect(buildCertificatePageUrl(id, mirror)).toBe('https://ctlogs.dev/mirror?id=9876543210');
+    expect(buildCertificatePemUrl(id, mirror)).toBe('https://ctlogs.dev/mirror?id=9876543210&opt=pem');
+
+    const local = BaseUrl('http://localhost:8080/');
+    expect(buildCertificatePageUrl(id, local)).toBe('http://localhost:8080/?id=9876543210');
+    expect(buildCertificatePemUrl(id, local)).toBe('http://localhost:8080/?id=9876543210&opt=pem');
+  });
+
+  it('property (D3, D21, I2): preserves validated Base URLs and exact Certificate ID query parameters', async () => {
+    const baseArb = fc.constantFrom(
+      undefined,
+      BaseUrl('https://crt.sh/'),
+      BaseUrl('https://ctlogs.dev/mirror'),
+      BaseUrl('http://localhost:8080/'),
+      BaseUrl('http://127.0.0.1:9000/ct'),
+    );
+
+    await fc.assert(
+      fc.property(fc.integer({ min: 1, max: Number.MAX_SAFE_INTEGER }), baseArb, (rawId, baseUrl) => {
+        const id = CertificateId(rawId);
+        const expectedBase = new URL(baseUrl ?? DEFAULT_BASE_URL);
+        const pageUrl = new URL(buildCertificatePageUrl(id, baseUrl));
+        const pemUrl = new URL(buildCertificatePemUrl(id, baseUrl));
+
+        expect(pageUrl.origin).toBe(expectedBase.origin);
+        expect(pageUrl.pathname).toBe(expectedBase.pathname);
+        expect([...pageUrl.searchParams.keys()]).toEqual(['id']);
+        expect(pageUrl.searchParams.get('id')).toBe(String(rawId));
+        expect(pageUrl.searchParams.get('opt')).toBeNull();
+
+        expect(pemUrl.origin).toBe(expectedBase.origin);
+        expect(pemUrl.pathname).toBe(expectedBase.pathname);
+        expect([...pemUrl.searchParams.keys()]).toEqual(['id', 'opt']);
+        expect(pemUrl.searchParams.get('id')).toBe(String(rawId));
+        expect(pemUrl.searchParams.get('opt')).toBe('pem');
+      }),
+      { numRuns: 150 },
+    );
+  });
+});
+
+describe('parseCertificatePem (CL-5, CL-6, CL-7, D11, D23, I3)', () => {
+  it('accepts a valid single PEM block and normalizes CRLF and surrounding whitespace to trimmed LF', () => {
+    const standard =
+      '-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\n-----END CERTIFICATE-----';
+    expect(parseCertificatePem(standard)).toEqual({ ok: true, value: standard });
+
+    const crlfPadded =
+      '  \r\n-----BEGIN CERTIFICATE-----\r\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\r\nAQAB\r\n-----END CERTIFICATE-----\r\n  ';
+    expect(parseCertificatePem(crlfPadded)).toEqual({
+      ok: true,
+      value:
+        '-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\nAQAB\n-----END CERTIFICATE-----',
+    });
+  });
+
+  it('classifies empty, whitespace-only, and HTML responses (including comment-prefixed and wrapper-tag HTML) as NOT_FOUND', () => {
+    const expected = { ok: false, error: { code: 'NOT_FOUND', message: 'Certificate not found' } };
+    expect(parseCertificatePem('')).toEqual(expected);
+    expect(parseCertificatePem('   \r\n\t  ')).toEqual(expected);
+    expect(parseCertificatePem('<!DOCTYPE html><html><body>Not found</body></html>')).toEqual(expected);
+    expect(parseCertificatePem('  <HTML><BODY>Certificate not found</BODY></HTML>')).toEqual(expected);
+    expect(parseCertificatePem('<!-- proxy error --><html><body>Not found</body></html>')).toEqual(expected);
+    expect(parseCertificatePem('<!-- a -->\n<!-- b -->\n<!DOCTYPE html><html></html>')).toEqual(expected);
+    expect(parseCertificatePem('<center><h1>404 Not Found</h1></center>')).toEqual(expected);
+  });
+
+  it('property (D11, CL-6): HTML documents with optional leading comments always classify as NOT_FOUND', async () => {
+    const htmlDocArb = fc
+      .tuple(
+        fc.constantFrom('', '  ', '\r\n'),
+        fc.constantFrom('', '<!-- proxy -->', '<!-- a -->\n<!-- b -->\n'),
+        fc.constantFrom(
+          '<!DOCTYPE html>',
+          '<!doctype html>',
+          '<html>',
+          '<HTML lang="en">',
+          '<head>',
+          '<body>',
+          '<center>',
+          '<h1>',
+          '<p>',
+          '<div>',
+        ),
+        fc.string({ minLength: 0, maxLength: 30 }),
+      )
+      .map(([lead, comment, tag, rest]) => `${lead}${comment}${tag}${rest}`);
+
+    await fc.assert(
+      fc.property(htmlDocArb, (body) => {
+        expect(parseCertificatePem(body)).toEqual({
+          ok: false,
+          error: { code: 'NOT_FOUND', message: 'Certificate not found' },
+        });
+      }),
+      { numRuns: 150 },
+    );
+  });
+
+  it('rejects plain text, empty PEM body, invalid base64, extra text, and multiple PEM blocks as PARSE_ERROR', () => {
+    const expected = {
+      ok: false,
+      error: { code: 'PARSE_ERROR', message: 'Invalid PEM certificate response from CT Log API' },
+    };
+    const valid =
+      '-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\n-----END CERTIFICATE-----';
+
+    expect(parseCertificatePem('Certificate not found')).toEqual(expected);
+    expect(parseCertificatePem('-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----')).toEqual(expected);
+    expect(parseCertificatePem('-----BEGIN CERTIFICATE-----\nnot*valid*base64!\n-----END CERTIFICATE-----')).toEqual(
+      expected,
+    );
+    expect(parseCertificatePem('-----BEGIN CERTIFICATE-----\nABC\n-----END CERTIFICATE-----')).toEqual(expected);
+    expect(parseCertificatePem(`prefix\n${valid}`)).toEqual(expected);
+    expect(parseCertificatePem(`${valid}\nsuffix`)).toEqual(expected);
+    expect(parseCertificatePem(`${valid}\n${valid}`)).toEqual(expected);
+  });
+
+  it('property (D23, I3): accepts valid single-block PEMs with 0/1/2 padding and LF/CRLF, and rejects non-PEM, corrupted base64, extra text, or duplicate blocks', async () => {
+    const base64Alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    const base64CharArb = fc.constantFrom(...base64Alphabet.split(''));
+    const validBase64LinesArb = fc
+      .tuple(
+        fc.array(base64CharArb, { minLength: 0, maxLength: 12 }),
+        fc.constantFrom<'' | '=' | '=='>('', '=', '=='),
+        fc.array(base64CharArb, { minLength: 4, maxLength: 4 }),
+      )
+      .map(([prefixQuads, pad, tailChars]) => {
+        const prefix = prefixQuads
+          .join('')
+          .repeat(4)
+          .slice(0, prefixQuads.length * 4);
+        const finalGroup =
+          pad === ''
+            ? tailChars.join('')
+            : pad === '='
+              ? `${tailChars.slice(0, 3).join('')}=`
+              : `${tailChars.slice(0, 2).join('')}==`;
+        const full = `${prefix}${finalGroup}`;
+        const lines: string[] = [];
+        for (let i = 0; i < full.length; i += 16) {
+          lines.push(full.slice(i, i + 16));
+        }
+        return lines;
+      });
+
+    await fc.assert(
+      fc.property(
+        validBase64LinesArb,
+        fc.constantFrom('\n', '\r\n', '\r'),
+        fc.constantFrom('', '  ', '\r\n'),
+        fc.constantFrom('', '  ', '\r\n'),
+        (lines, eol, lead, trail) => {
+          const raw = `${lead}-----BEGIN CERTIFICATE-----${eol}${lines.join(eol)}${eol}-----END CERTIFICATE-----${trail}`;
+          const parsed = parseCertificatePem(raw);
+          expect(parsed.ok).toBe(true);
+          if (!parsed.ok) return;
+          expect(parsed.value.includes('\r')).toBe(false);
+          expect(parsed.value).toBe(parsed.value.trim());
+          expect(parsed.value.startsWith('-----BEGIN CERTIFICATE-----\n')).toBe(true);
+          expect(parsed.value.endsWith('\n-----END CERTIFICATE-----')).toBe(true);
+          expect(parseCertificatePem(parsed.value)).toEqual(parsed);
+
+          const withExtra = parseCertificatePem(`${parsed.value}\nextra`);
+          expect(withExtra.ok).toBe(false);
+          if (!withExtra.ok) expect(withExtra.error.code).toBe('PARSE_ERROR');
+
+          const duplicated = parseCertificatePem(`${parsed.value}\n${parsed.value}`);
+          expect(duplicated.ok).toBe(false);
+          if (!duplicated.ok) expect(duplicated.error.code).toBe('PARSE_ERROR');
+        },
+      ),
+      { numRuns: 150 },
+    );
+
+    const corruptedPemArb = fc.oneof(
+      fc
+        .tuple(
+          fc.array(base64CharArb, { minLength: 1, maxLength: 6 }).map((c) => c.join('')),
+          fc.constantFrom('!', '*', '@', ' ', '#', '?'),
+          fc.array(base64CharArb, { minLength: 1, maxLength: 6 }).map((c) => c.join('')),
+        )
+        .map(([l, bad, r]) => `-----BEGIN CERTIFICATE-----\n${l}${bad}${r}\n-----END CERTIFICATE-----`),
+      fc
+        .integer({ min: 1, max: 3 })
+        .chain((rem) =>
+          fc
+            .array(base64CharArb, { minLength: rem, maxLength: rem })
+            .map((chars) => `-----BEGIN CERTIFICATE-----\nAAAA${chars.join('')}\n-----END CERTIFICATE-----`),
+        ),
+      fc.constantFrom(
+        '-----BEGIN CERTIFICATE-----\nAAAA\n\nBBBB\n-----END CERTIFICATE-----',
+        '-----BEGIN CERTIFICATE-----\nAA==\nBBBB\n-----END CERTIFICATE-----',
+        '-----BEGIN CERTIFICATE-----\n====\n-----END CERTIFICATE-----',
+      ),
+    );
+
+    await fc.assert(
+      fc.property(corruptedPemArb, (raw) => {
+        const parsed = parseCertificatePem(raw);
+        expect(parsed.ok).toBe(false);
+        if (!parsed.ok) expect(parsed.error.code).toBe('PARSE_ERROR');
+      }),
+      { numRuns: 150 },
+    );
+
+    const arbitraryNonPemArb = fc
+      .string({ minLength: 0, maxLength: 80 })
+      .filter((s) => !s.includes('-----BEGIN CERTIFICATE-----'));
+    await fc.assert(
+      fc.property(arbitraryNonPemArb, (raw) => {
+        const parsed = parseCertificatePem(raw);
+        expect(parsed.ok).toBe(false);
+        if (!parsed.ok) {
+          expect(parsed.error.code === 'NOT_FOUND' || parsed.error.code === 'PARSE_ERROR').toBe(true);
         }
       }),
       { numRuns: 150 },

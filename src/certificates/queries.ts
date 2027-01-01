@@ -1,10 +1,11 @@
-import { BaseUrl, Domain, err, ok, type Result } from '../shared/types.ts';
+import { BaseUrl, CertificateId, Domain, err, ok, type Result } from '../shared/types.ts';
 import {
   CertificateEntriesSchema,
   type CertificateEntry,
   DEFAULT_BASE_URL,
   DEFAULT_MAX_RETRIES,
   DEFAULT_RETRY_DELAY_MS,
+  type LookupError,
   MAX_ALLOWED_RETRIES,
   MAX_ALLOWED_RETRY_DELAY_MS,
   type PlannedDomainItem,
@@ -16,6 +17,13 @@ import {
 
 const MAX_DOMAIN_LENGTH = 253;
 const DOMAIN_PATTERN = /^[a-z0-9*%_-]+(\.[a-z0-9*%_-]+)+$/;
+const CANONICAL_CERT_ID_PATTERN = /^[1-9]\d*$/;
+const HTML_RESPONSE_PATTERN =
+  /^<(?:!doctype\b|html\b|head\b|body\b|title\b|center\b|main\b|section\b|span\b|h[1-6]\b|p\b|div\b)/i;
+const PEM_BEGIN_MARKER = '-----BEGIN CERTIFICATE-----';
+const PEM_END_MARKER = '-----END CERTIFICATE-----';
+const BASE64_LINE_PATTERN = /^[A-Za-z0-9+/=]+$/;
+const BASE64_PAYLOAD_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1']);
 const RETRYABLE_HTTP_STATUSES = new Set([429, 502, 503, 504]);
 
@@ -47,7 +55,9 @@ export const parseDomain = (raw: string): Result<Domain, SearchError> => {
 };
 
 /** Validate a custom CT Log API base URL (D2, D8, D16, I2). */
-export const parseBaseUrl = (raw: string): Result<BaseUrl, SearchError> => {
+export const parseBaseUrl = (
+  raw: string,
+): Result<BaseUrl, { readonly code: 'INVALID_BASE_URL'; readonly message: string }> => {
   const trimmed = raw.trim();
   let parsed: URL;
   try {
@@ -83,7 +93,9 @@ export const parseBaseUrl = (raw: string): Result<BaseUrl, SearchError> => {
 };
 
 /** Validate retry count and base delay bounds, applying defaults when omitted (D7). */
-export const parseRetryPolicy = (input: RetryPolicyInput): Result<RetryPolicy, SearchError> => {
+export const parseRetryPolicy = (
+  input: RetryPolicyInput,
+): Result<RetryPolicy, { readonly code: 'INVALID_ARG'; readonly message: string }> => {
   const maxRetries = input.maxRetries ?? DEFAULT_MAX_RETRIES;
   if (!Number.isInteger(maxRetries) || maxRetries < 0 || maxRetries > MAX_ALLOWED_RETRIES) {
     return err({
@@ -199,4 +211,78 @@ export const planMultiDomainBatch = (rawDomains: readonly string[]): readonly Pl
   }
 
   return planned;
+};
+
+/** Validate and normalize a Certificate ID as a canonical positive safe integer (D6, D20, I1). */
+export const parseCertificateId = (raw: string | number): Result<CertificateId, LookupError> => {
+  if (typeof raw === 'number') {
+    if (!Number.isSafeInteger(raw) || raw <= 0) {
+      return err({ code: 'INVALID_CERT_ID', message: `Invalid certificate ID: ${raw}` });
+    }
+    return ok(CertificateId(raw));
+  }
+
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return err({ code: 'INVALID_CERT_ID', message: 'Certificate ID must not be empty' });
+  }
+  if (!CANONICAL_CERT_ID_PATTERN.test(trimmed)) {
+    return err({ code: 'INVALID_CERT_ID', message: `Invalid certificate ID: ${trimmed}` });
+  }
+
+  const value = Number(trimmed);
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    return err({ code: 'INVALID_CERT_ID', message: `Invalid certificate ID: ${trimmed}` });
+  }
+
+  return ok(CertificateId(value));
+};
+
+/** Build the human-readable certificate page URL on the configured Base URL (D2, D4, D21). */
+export const buildCertificatePageUrl = (id: CertificateId, baseUrl?: BaseUrl): string => {
+  const url = new URL(baseUrl ?? DEFAULT_BASE_URL);
+  url.search = new URLSearchParams({ id: String(id) }).toString();
+  return url.toString();
+};
+
+/** Build the CT Log API PEM download URL on the configured Base URL (D2, D3). */
+export const buildCertificatePemUrl = (id: CertificateId, baseUrl?: BaseUrl): string => {
+  const url = new URL(baseUrl ?? DEFAULT_BASE_URL);
+  url.search = new URLSearchParams({ id: String(id), opt: 'pem' }).toString();
+  return url.toString();
+};
+
+const isHtmlResponse = (normalized: string): boolean => {
+  let cursor = normalized;
+  while (cursor.startsWith('<!--')) {
+    const end = cursor.indexOf('-->', 4);
+    if (end === -1) return false;
+    cursor = cursor.slice(end + 3).trimStart();
+  }
+  return HTML_RESPONSE_PATTERN.test(cursor);
+};
+
+/** Validate a single PEM certificate block and normalize line endings to trimmed LF (D11, D23, I3). */
+export const parseCertificatePem = (body: string): Result<string, LookupError> => {
+  const normalized = body.replace(/\r\n?/g, '\n').trim();
+  if (normalized.length === 0 || isHtmlResponse(normalized)) {
+    return err({ code: 'NOT_FOUND', message: 'Certificate not found' });
+  }
+
+  const lines = normalized.split('\n');
+  if (lines.length < 3 || lines[0] !== PEM_BEGIN_MARKER || lines[lines.length - 1] !== PEM_END_MARKER) {
+    return err({ code: 'PARSE_ERROR', message: 'Invalid PEM certificate response from CT Log API' });
+  }
+
+  const bodyLines = lines.slice(1, -1);
+  if (bodyLines.some((line) => line.length === 0 || !BASE64_LINE_PATTERN.test(line))) {
+    return err({ code: 'PARSE_ERROR', message: 'Invalid PEM certificate response from CT Log API' });
+  }
+
+  const joined = bodyLines.join('');
+  if (joined.length === 0 || joined.length % 4 !== 0 || !BASE64_PAYLOAD_PATTERN.test(joined)) {
+    return err({ code: 'PARSE_ERROR', message: 'Invalid PEM certificate response from CT Log API' });
+  }
+
+  return ok(normalized);
 };

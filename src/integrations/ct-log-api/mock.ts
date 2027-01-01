@@ -1,7 +1,7 @@
-import type { CtLogSearchPort } from '../../certificates/ports.ts';
+import type { CtLogApiPort } from '../../certificates/ports.ts';
 import { err, ok } from '../../shared/types.ts';
 import type { Now } from '../clock/mock.ts';
-import { initialSearchFixtures, type RawCtLogEntry } from './fixtures.ts';
+import { initialCertificateFixtures, initialSearchFixtures, type RawCtLogEntry } from './fixtures.ts';
 
 export type CtLogFault =
   | { readonly kind: 'network'; readonly message: string }
@@ -9,10 +9,13 @@ export type CtLogFault =
   | { readonly kind: 'http'; readonly status: number };
 
 export type CtLogApiMock = {
-  readonly fetchSearch: CtLogSearchPort;
+  readonly fetchSearch: CtLogApiPort;
+  readonly fetchCertificate: CtLogApiPort;
   readonly requests: () => readonly string[];
   readonly setEmptyBody: (query: string) => void;
   readonly setRawBody: (query: string, body: string) => void;
+  readonly setCertEmptyBody: (id: string) => void;
+  readonly setCertRawBody: (id: string, body: string) => void;
   readonly failNext: (fault: CtLogFault, count?: number) => void;
 };
 
@@ -23,11 +26,28 @@ const isActiveAt = (entry: RawCtLogEntry, at: Date): boolean => {
 
 export const createCtLogApiMock = (now: Now): CtLogApiMock => {
   const fixtures = initialSearchFixtures();
+  const certFixtures = initialCertificateFixtures();
   const recordedRequests: string[] = [];
   const rawBodyOverrides = new Map<string, string>();
+  const certRawBodyOverrides = new Map<string, string>();
   const faultQueue: CtLogFault[] = [];
 
-  const fetchSearch: CtLogSearchPort = async (rawUrl, timeoutMs) => {
+  const nextFault = (timeoutMs: number) => {
+    const fault = faultQueue.shift();
+    if (fault === undefined) return undefined;
+    switch (fault.kind) {
+      case 'network':
+        return err({ kind: 'network' as const, message: fault.message });
+      case 'timeout':
+        return err({ kind: 'timeout' as const, timeoutMs });
+      case 'http':
+        return ok({ status: fault.status, body: `HTTP ${fault.status}` });
+      default:
+        return fault satisfies never;
+    }
+  };
+
+  const fetchSearch: CtLogApiPort = async (rawUrl, timeoutMs) => {
     const parsed = new URL(rawUrl);
     const query = parsed.searchParams.get('q');
     const output = parsed.searchParams.get('output');
@@ -40,19 +60,8 @@ export const createCtLogApiMock = (now: Now): CtLogApiMock => {
 
     recordedRequests.push(rawUrl);
 
-    const fault = faultQueue.shift();
-    if (fault !== undefined) {
-      switch (fault.kind) {
-        case 'network':
-          return err({ kind: 'network', message: fault.message });
-        case 'timeout':
-          return err({ kind: 'timeout', timeoutMs });
-        case 'http':
-          return ok({ status: fault.status, body: `HTTP ${fault.status}` });
-        default:
-          return fault satisfies never;
-      }
-    }
+    const faultResult = nextFault(timeoutMs);
+    if (faultResult !== undefined) return faultResult;
 
     const rawBody = rawBodyOverrides.get(query);
     if (rawBody !== undefined) {
@@ -66,14 +75,46 @@ export const createCtLogApiMock = (now: Now): CtLogApiMock => {
     return ok({ status: 200, body: JSON.stringify(filtered) });
   };
 
+  const fetchCertificate: CtLogApiPort = async (rawUrl, timeoutMs) => {
+    const parsed = new URL(rawUrl);
+    const id = parsed.searchParams.get('id');
+    const opt = parsed.searchParams.get('opt');
+    if (id === null || !/^[1-9]\d*$/.test(id)) {
+      throw new Error(`CT Log API contract violation: missing or invalid "id" parameter in ${rawUrl}`);
+    }
+    if (opt !== 'pem') {
+      throw new Error(`CT Log API contract violation: expected opt=pem in ${rawUrl}`);
+    }
+
+    recordedRequests.push(rawUrl);
+
+    const faultResult = nextFault(timeoutMs);
+    if (faultResult !== undefined) return faultResult;
+
+    const rawBody = certRawBodyOverrides.get(id);
+    if (rawBody !== undefined) {
+      return ok({ status: 200, body: rawBody });
+    }
+
+    const body = certFixtures.get(id) ?? '';
+    return ok({ status: 200, body });
+  };
+
   return {
     fetchSearch,
+    fetchCertificate,
     requests: () => [...recordedRequests],
     setEmptyBody: (query) => {
       rawBodyOverrides.set(query.trim().toLowerCase(), '   ');
     },
     setRawBody: (query, body) => {
       rawBodyOverrides.set(query.trim().toLowerCase(), body);
+    },
+    setCertEmptyBody: (id) => {
+      certRawBodyOverrides.set(id.trim(), '   ');
+    },
+    setCertRawBody: (id, body) => {
+      certRawBodyOverrides.set(id.trim(), body);
     },
     failNext: (fault, count = 1) => {
       for (let i = 0; i < count; i++) {

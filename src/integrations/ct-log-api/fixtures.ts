@@ -123,3 +123,15 @@ export const initialSearchFixtures = (): Map<string, readonly RawCtLogEntry[]> =
     ['dupes.example', [dupesFirst, dupesSecond, dupesDuplicateSerial]],
     ['no-certs.example', []],
   ]);
+
+const cert9876543210Pem =
+  '-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\n-----END CERTIFICATE-----';
+
+const cert9876543211CrlfPem =
+  '  \r\n-----BEGIN CERTIFICATE-----\r\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\r\nAQAB\r\n-----END CERTIFICATE-----\r\n  ';
+
+export const initialCertificateFixtures = (): Map<string, string> =>
+  new Map([
+    ['9876543210', cert9876543210Pem],
+    ['9876543211', cert9876543211CrlfPem],
+  ]);
