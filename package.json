@@ -4,13 +4,15 @@
   "private": true,
   "type": "module",
   "bin": {
-    "crt": "./src/index.ts"
+    "crt": "./src/index.ts",
+    "crt-mcp": "./src/mcp.ts"
   },
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/index.ts",
+    "mcp": "node --disable-warning=ExperimentalWarning src/mcp.ts",
     "harness": "node --disable-warning=ExperimentalWarning cli/main.ts",
     "test": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.ts",
@@ -20,6 +22,7 @@
     "lint:fix": "biome check --write ."
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "zod": "^4.1.12"
   },
   "devDependencies": {
