@@ -313,6 +313,7 @@ bun run harness                      # the harness, interactive: type help
 bun run harness run <file|folder>    # replay scenarios; exits 1 if any prints something else
 bun run harness run <…> --write      # accept what they print now (only when a spec/D# says so)
 bun run test                         # vitest, including every scenario
+bun run test:integration             # live loopback HTTP integration tests
 bunx vitest run <file> -t '<name>'   # run a single test
 bun run typecheck                    # tsc
 bun run lint                         # biome ci .  (bun run lint:fix to fix)
