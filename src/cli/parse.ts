@@ -1,3 +1,4 @@
+import { readNonBlankEnv } from '../runtime/ports.ts';
 import { err, ok, type Result } from '../shared/types.ts';
 import type { HelpTopic } from './help.ts';
 
@@ -111,9 +112,61 @@ export const resolveBaseUrlInput = (
 ): string | undefined => {
   if (commandBaseUrl !== undefined) return commandBaseUrl;
   if (globalBaseUrl !== undefined) return globalBaseUrl;
-  if (envBaseUrl !== undefined && envBaseUrl.trim().length > 0) return envBaseUrl;
-  return undefined;
+  return readNonBlankEnv(envBaseUrl);
 };
+
+type MutableNetworkFlags = {
+  baseUrl: string | undefined;
+  maxRetries: number | undefined;
+  retryDelayMs: number | undefined;
+};
+
+type ParsedNetworkFields = {
+  readonly globalBaseUrl?: string;
+  readonly baseUrl?: string;
+  readonly maxRetries?: number;
+  readonly retryDelayMs?: number;
+};
+
+const createNetworkFlagAcc = (): MutableNetworkFlags => ({
+  baseUrl: undefined,
+  maxRetries: undefined,
+  retryDelayMs: undefined,
+});
+
+const tryParseNetworkFlag = (
+  token: string,
+  args: readonly string[],
+  index: number,
+  acc: MutableNetworkFlags,
+): Result<boolean, CliParseError> => {
+  if (token === '--base-url') {
+    const value = takeStringValue(args, index, token);
+    if (!value.ok) return value;
+    acc.baseUrl = value.value;
+    return ok(true);
+  }
+  if (token === '--retries') {
+    const value = takeIntValue(args, index, token);
+    if (!value.ok) return value;
+    acc.maxRetries = value.value;
+    return ok(true);
+  }
+  if (token === '--retry-delay') {
+    const value = takeIntValue(args, index, token);
+    if (!value.ok) return value;
+    acc.retryDelayMs = value.value;
+    return ok(true);
+  }
+  return ok(false);
+};
+
+const buildNetworkFields = (globalBaseUrl: string | undefined, acc: MutableNetworkFlags): ParsedNetworkFields => ({
+  ...(globalBaseUrl !== undefined ? { globalBaseUrl } : {}),
+  ...(acc.baseUrl !== undefined ? { baseUrl: acc.baseUrl } : {}),
+  ...(acc.maxRetries !== undefined ? { maxRetries: acc.maxRetries } : {}),
+  ...(acc.retryDelayMs !== undefined ? { retryDelayMs: acc.retryDelayMs } : {}),
+});
 
 const parseSearchSubcommand = (
   args: readonly string[],
@@ -129,9 +182,7 @@ const parseSearchSubcommand = (
   let excludeExpired = false;
   let dedupe = false;
   let format: SearchFormat = 'json';
-  let baseUrl: string | undefined;
-  let maxRetries: number | undefined;
-  let retryDelayMs: number | undefined;
+  const network = createNetworkFlagAcc();
   let afterDoubleDash = initialAfterDoubleDash;
 
   for (let i = 0; i < args.length; i++) {
@@ -159,25 +210,16 @@ const parseSearchSubcommand = (
       }
       format = value.value;
       i++;
-    } else if (token === '--base-url') {
-      const value = takeStringValue(args, i, token);
-      if (!value.ok) return value;
-      baseUrl = value.value;
-      i++;
-    } else if (token === '--retries') {
-      const value = takeIntValue(args, i, token);
-      if (!value.ok) return value;
-      maxRetries = value.value;
-      i++;
-    } else if (token === '--retry-delay') {
-      const value = takeIntValue(args, i, token);
-      if (!value.ok) return value;
-      retryDelayMs = value.value;
-      i++;
-    } else if (token.startsWith('-')) {
-      return err({ code: 'UNKNOWN_FLAG', message: `Unknown flag: ${token}` });
     } else {
-      domains.push(token);
+      const consumed = tryParseNetworkFlag(token, args, i, network);
+      if (!consumed.ok) return consumed;
+      if (consumed.value) {
+        i++;
+      } else if (token.startsWith('-')) {
+        return err({ code: 'UNKNOWN_FLAG', message: `Unknown flag: ${token}` });
+      } else {
+        domains.push(token);
+      }
     }
   }
 
@@ -192,10 +234,7 @@ const parseSearchSubcommand = (
     excludeExpired,
     dedupe,
     format,
-    ...(globalBaseUrl !== undefined ? { globalBaseUrl } : {}),
-    ...(baseUrl !== undefined ? { baseUrl } : {}),
-    ...(maxRetries !== undefined ? { maxRetries } : {}),
-    ...(retryDelayMs !== undefined ? { retryDelayMs } : {}),
+    ...buildNetworkFields(globalBaseUrl, network),
   });
 };
 
@@ -210,9 +249,7 @@ const parseSubdomainsSubcommand = (
 
   let domain: string | undefined;
   let excludeExpired = false;
-  let baseUrl: string | undefined;
-  let maxRetries: number | undefined;
-  let retryDelayMs: number | undefined;
+  const network = createNetworkFlagAcc();
   let afterDoubleDash = initialAfterDoubleDash;
 
   for (let i = 0; i < args.length; i++) {
@@ -222,26 +259,22 @@ const parseSubdomainsSubcommand = (
       afterDoubleDash = true;
       continue;
     }
-    if (!afterDoubleDash && (token === '-e' || token === '--exclude-expired')) {
-      excludeExpired = true;
-    } else if (!afterDoubleDash && token === '--base-url') {
-      const value = takeStringValue(args, i, token);
-      if (!value.ok) return value;
-      baseUrl = value.value;
-      i++;
-    } else if (!afterDoubleDash && token === '--retries') {
-      const value = takeIntValue(args, i, token);
-      if (!value.ok) return value;
-      maxRetries = value.value;
-      i++;
-    } else if (!afterDoubleDash && token === '--retry-delay') {
-      const value = takeIntValue(args, i, token);
-      if (!value.ok) return value;
-      retryDelayMs = value.value;
-      i++;
-    } else if (!afterDoubleDash && token.startsWith('-')) {
-      return err({ code: 'UNKNOWN_FLAG', message: `Unknown flag: ${token}` });
-    } else if (domain === undefined) {
+    if (!afterDoubleDash) {
+      if (token === '-e' || token === '--exclude-expired') {
+        excludeExpired = true;
+        continue;
+      }
+      const consumed = tryParseNetworkFlag(token, args, i, network);
+      if (!consumed.ok) return consumed;
+      if (consumed.value) {
+        i++;
+        continue;
+      }
+      if (token.startsWith('-')) {
+        return err({ code: 'UNKNOWN_FLAG', message: `Unknown flag: ${token}` });
+      }
+    }
+    if (domain === undefined) {
       domain = token;
     } else {
       return err({ code: 'INVALID_ARG', message: `Unexpected argument: ${token}` });
@@ -256,10 +289,7 @@ const parseSubdomainsSubcommand = (
     kind: 'subdomains',
     domain,
     excludeExpired,
-    ...(globalBaseUrl !== undefined ? { globalBaseUrl } : {}),
-    ...(baseUrl !== undefined ? { baseUrl } : {}),
-    ...(maxRetries !== undefined ? { maxRetries } : {}),
-    ...(retryDelayMs !== undefined ? { retryDelayMs } : {}),
+    ...buildNetworkFields(globalBaseUrl, network),
   });
 };
 
@@ -274,9 +304,7 @@ const parseCertSubcommand = (
 
   let id: string | undefined;
   let format: CertFormat = 'json';
-  let baseUrl: string | undefined;
-  let maxRetries: number | undefined;
-  let retryDelayMs: number | undefined;
+  const network = createNetworkFlagAcc();
   let afterDoubleDash = initialAfterDoubleDash;
 
   for (let i = 0; i < args.length; i++) {
@@ -286,32 +314,28 @@ const parseCertSubcommand = (
       afterDoubleDash = true;
       continue;
     }
-    if (!afterDoubleDash && (token === '-f' || token === '--format')) {
-      const value = takeStringValue(args, i, token);
-      if (!value.ok) return value;
-      if (value.value !== 'json' && value.value !== 'pem') {
-        return err({ code: 'UNKNOWN_FORMAT', message: `Unknown format: ${value.value}` });
+    if (!afterDoubleDash) {
+      if (token === '-f' || token === '--format') {
+        const value = takeStringValue(args, i, token);
+        if (!value.ok) return value;
+        if (value.value !== 'json' && value.value !== 'pem') {
+          return err({ code: 'UNKNOWN_FORMAT', message: `Unknown format: ${value.value}` });
+        }
+        format = value.value;
+        i++;
+        continue;
       }
-      format = value.value;
-      i++;
-    } else if (!afterDoubleDash && token === '--base-url') {
-      const value = takeStringValue(args, i, token);
-      if (!value.ok) return value;
-      baseUrl = value.value;
-      i++;
-    } else if (!afterDoubleDash && token === '--retries') {
-      const value = takeIntValue(args, i, token);
-      if (!value.ok) return value;
-      maxRetries = value.value;
-      i++;
-    } else if (!afterDoubleDash && token === '--retry-delay') {
-      const value = takeIntValue(args, i, token);
-      if (!value.ok) return value;
-      retryDelayMs = value.value;
-      i++;
-    } else if (!afterDoubleDash && isFlagToken(token)) {
-      return err({ code: 'UNKNOWN_FLAG', message: `Unknown flag: ${token}` });
-    } else if (id === undefined) {
+      const consumed = tryParseNetworkFlag(token, args, i, network);
+      if (!consumed.ok) return consumed;
+      if (consumed.value) {
+        i++;
+        continue;
+      }
+      if (isFlagToken(token)) {
+        return err({ code: 'UNKNOWN_FLAG', message: `Unknown flag: ${token}` });
+      }
+    }
+    if (id === undefined) {
       id = token;
     } else {
       return err({ code: 'INVALID_ARG', message: `Unexpected argument: ${token}` });
@@ -326,10 +350,7 @@ const parseCertSubcommand = (
     kind: 'cert',
     id,
     format,
-    ...(globalBaseUrl !== undefined ? { globalBaseUrl } : {}),
-    ...(baseUrl !== undefined ? { baseUrl } : {}),
-    ...(maxRetries !== undefined ? { maxRetries } : {}),
-    ...(retryDelayMs !== undefined ? { retryDelayMs } : {}),
+    ...buildNetworkFields(globalBaseUrl, network),
   });
 };
 

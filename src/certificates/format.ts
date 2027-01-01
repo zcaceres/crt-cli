@@ -1,4 +1,8 @@
 import type { Certificate, CertificateEntry, MultiDomainResult } from './nouns.ts';
+import { extractSubdomains } from './queries.ts';
+
+export type SearchOutputFormat = 'json' | 'table' | 'csv' | 'subdomains';
+export type CertificateOutputFormat = 'json' | 'pem';
 
 const CSV_COLUMNS = [
   'issuer_ca_id',
@@ -97,3 +101,37 @@ export const formatMultiDomainResults = (
 
 /** Format a CLI or domain error as pretty-printed JSON with error and code fields (D13). */
 export const formatError = (message: string, code: string): string => JSON.stringify({ error: message, code }, null, 2);
+
+/** Resolve the single-domain entry formatter for a search output format (D12). */
+export const getSearchEntryFormatter = (
+  format: SearchOutputFormat,
+): ((entries: readonly CertificateEntry[]) => string) => {
+  switch (format) {
+    case 'json':
+      return formatJson;
+    case 'table':
+      return formatTable;
+    case 'csv':
+      return formatCsv;
+    case 'subdomains':
+      return (entries) => formatSubdomains(extractSubdomains(entries));
+    default:
+      return format satisfies never;
+  }
+};
+
+/** Format a Multi-Domain Result according to the requested search output format (D12, D13). */
+export const formatMultiDomainByFormat = (result: MultiDomainResult, format: SearchOutputFormat): string =>
+  format === 'json' ? formatMultiDomainJson(result) : formatMultiDomainResults(result, getSearchEntryFormatter(format));
+
+/** Format a Certificate envelope as JSON or raw PEM (D4, D12). */
+export const formatCertificateByFormat = (certificate: Certificate, format: CertificateOutputFormat): string => {
+  switch (format) {
+    case 'pem':
+      return formatCertificatePem(certificate);
+    case 'json':
+      return formatCertificateJson(certificate);
+    default:
+      return format satisfies never;
+  }
+};

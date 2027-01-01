@@ -1,17 +1,11 @@
 import {
-  formatCertificateJson,
-  formatCertificatePem,
-  formatCsv,
+  formatCertificateByFormat,
   formatError,
-  formatJson,
-  formatMultiDomainJson,
-  formatMultiDomainResults,
+  formatMultiDomainByFormat,
   formatSubdomains,
-  formatTable,
+  getSearchEntryFormatter,
 } from '../certificates/format.ts';
-import type { CertificateEntry } from '../certificates/nouns.ts';
 import type { CertificatePorts } from '../certificates/ports.ts';
-import { extractSubdomains } from '../certificates/queries.ts';
 import {
   findSubdomains,
   lookupCertificate,
@@ -21,7 +15,7 @@ import {
 import { PACKAGE_VERSION } from '../runtime/version.ts';
 import { describeCommands } from './describe.ts';
 import { renderHelp } from './help.ts';
-import { parseCliArgs, resolveBaseUrlInput, type SearchFormat } from './parse.ts';
+import { parseCliArgs, resolveBaseUrlInput } from './parse.ts';
 
 export type CliResult = {
   readonly exitCode: 0 | 1;
@@ -41,21 +35,6 @@ const fail = (message: string, code: string): CliResult => ({
   stdout: '',
   stderr: formatError(message, code),
 });
-
-const getEntryFormatter = (format: SearchFormat): ((entries: readonly CertificateEntry[]) => string) => {
-  switch (format) {
-    case 'json':
-      return formatJson;
-    case 'table':
-      return formatTable;
-    case 'csv':
-      return formatCsv;
-    case 'subdomains':
-      return (entries) => formatSubdomains(extractSubdomains(entries));
-    default:
-      return format satisfies never;
-  }
-};
 
 /** Execute a `crt` CLI invocation against injected ports and environment, returning stdout, stderr, and exitCode (D1, D8, D12, D13, D14, D27, D28). */
 export const runCli = async (rawArgs: readonly string[], runtime: CliRuntime): Promise<CliResult> => {
@@ -85,22 +64,19 @@ export const runCli = async (rawArgs: readonly string[], runtime: CliRuntime): P
         ...(cmd.maxRetries !== undefined ? { maxRetries: cmd.maxRetries } : {}),
         ...(cmd.retryDelayMs !== undefined ? { retryDelayMs: cmd.retryDelayMs } : {}),
       };
-      const formatter = getEntryFormatter(cmd.format);
-
       if (cmd.domains.length === 1) {
         const result = await searchCertificates(runtime.ports, cmd.domains[0] ?? '', searchOptions);
         if (!result.ok) {
           return fail(result.error.message, result.error.code);
         }
-        return { exitCode: 0, stdout: formatter(result.value), stderr: '' };
+        return { exitCode: 0, stdout: getSearchEntryFormatter(cmd.format)(result.value), stderr: '' };
       }
 
       const multi = await searchMultiDomainCertificates(runtime.ports, cmd.domains, searchOptions);
       if (!multi.ok) {
         return fail(multi.error.message, multi.error.code);
       }
-      const stdout =
-        cmd.format === 'json' ? formatMultiDomainJson(multi.value) : formatMultiDomainResults(multi.value, formatter);
+      const stdout = formatMultiDomainByFormat(multi.value, cmd.format);
       return { exitCode: multi.value.errors.size > 0 ? 1 : 0, stdout, stderr: '' };
     }
 
@@ -129,7 +105,7 @@ export const runCli = async (rawArgs: readonly string[], runtime: CliRuntime): P
       if (!result.ok) {
         return fail(result.error.message, result.error.code);
       }
-      const stdout = cmd.format === 'pem' ? formatCertificatePem(result.value) : formatCertificateJson(result.value);
+      const stdout = formatCertificateByFormat(result.value, cmd.format);
       return { exitCode: 0, stdout, stderr: '' };
     }
 

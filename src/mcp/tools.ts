@@ -1,24 +1,19 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
-  formatCertificateJson,
-  formatCertificatePem,
-  formatCsv,
-  formatJson,
-  formatMultiDomainJson,
-  formatMultiDomainResults,
+  formatCertificateByFormat,
+  formatMultiDomainByFormat,
   formatSubdomains,
-  formatTable,
+  getSearchEntryFormatter,
 } from '../certificates/format.ts';
 import type { CertificateEntry } from '../certificates/nouns.ts';
 import type { CertificatePorts } from '../certificates/ports.ts';
-import { extractSubdomains } from '../certificates/queries.ts';
 import {
   findSubdomains,
   lookupCertificate,
   searchCertificates,
   searchMultiDomainCertificates,
 } from '../certificates/runner.ts';
-import { createHttpCtLogApi } from '../integrations/ct-log-api/http.ts';
+import { createLiveCertificatePorts, resolveEnvBaseUrl } from '../runtime/ports.ts';
 import type {
   FindSubdomainsInput,
   FindSubdomainsOutput,
@@ -37,39 +32,15 @@ export type McpRuntime = {
 /** Create the default live HTTP `McpRuntime` with the provided environment map (D2, D8, D37). */
 export const createDefaultMcpRuntime = (
   env: Readonly<Record<string, string | undefined>> = process.env,
-): McpRuntime => {
-  const ctLogApi = createHttpCtLogApi();
-  return {
-    ports: {
-      ctLogApi,
-      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-      random: () => Math.random(),
-    },
-    env,
-  };
-};
+): McpRuntime => ({
+  ports: createLiveCertificatePorts(),
+  env,
+});
 
 const mcpErrorResult = (code: string, message: string): CallToolResult => ({
   content: [{ type: 'text', text: `Error [${code}]: ${message}` }],
   isError: true,
 });
-
-const formatSearchEntries = (
-  format: 'json' | 'table' | 'csv' | 'subdomains',
-): ((entries: readonly CertificateEntry[]) => string) => {
-  switch (format) {
-    case 'table':
-      return formatTable;
-    case 'csv':
-      return formatCsv;
-    case 'subdomains':
-      return (entries) => formatSubdomains(extractSubdomains(entries));
-    case 'json':
-      return formatJson;
-    default:
-      return format satisfies never;
-  }
-};
 
 const toPlainEntry = (entry: CertificateEntry) => ({
   issuer_ca_id: entry.issuer_ca_id,
@@ -88,13 +59,7 @@ const toPlainEntry = (entry: CertificateEntry) => ({
 export const resolveMcpBaseUrl = (
   toolBaseUrl: string | undefined,
   env: Readonly<Record<string, string | undefined>>,
-): string | undefined => {
-  if (toolBaseUrl !== undefined) return toolBaseUrl;
-  const rawEnv = env.CRT_BASE_URL;
-  if (rawEnv === undefined) return undefined;
-  const trimmed = rawEnv.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
-};
+): string | undefined => resolveEnvBaseUrl(toolBaseUrl, env);
 
 /** Handle MCP `search_certificates` calls for single-domain and multi-domain modes (D12, D14, D19, D31, D33, D34, D36). */
 export const handleSearchCertificates = async (
@@ -113,7 +78,6 @@ export const handleSearchCertificates = async (
 
   const baseUrl = resolveMcpBaseUrl(input.baseUrl, runtime.env ?? {});
   const format = input.format ?? 'json';
-  const formatter = formatSearchEntries(format);
 
   if (input.domains !== undefined) {
     if (input.domains.length === 0) {
@@ -132,8 +96,7 @@ export const handleSearchCertificates = async (
       return mcpErrorResult(batch.error.code, batch.error.message);
     }
 
-    const text =
-      format === 'json' ? formatMultiDomainJson(batch.value) : formatMultiDomainResults(batch.value, formatter);
+    const text = formatMultiDomainByFormat(batch.value, format);
 
     if (batch.value.errors.size > 0) {
       return {
@@ -179,7 +142,7 @@ export const handleSearchCertificates = async (
   };
 
   return {
-    content: [{ type: 'text', text: formatter(single.value) }],
+    content: [{ type: 'text', text: getSearchEntryFormatter(format)(single.value) }],
     structuredContent,
   };
 };
@@ -227,7 +190,7 @@ export const handleLookupCert = async (input: LookupCertInput, runtime: McpRunti
   }
 
   const format = input.format ?? 'json';
-  const text = format === 'pem' ? formatCertificatePem(result.value) : formatCertificateJson(result.value);
+  const text = formatCertificateByFormat(result.value, format);
   const structuredContent: LookupCertOutput = {
     id: Number(result.value.id),
     url: result.value.url,

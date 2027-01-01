@@ -15,13 +15,7 @@ import {
   searchCertificates as runSearchCertificates,
   searchMultiDomainCertificates as runSearchMultiDomainCertificates,
 } from './certificates/runner.ts';
-import {
-  type LibraryRuntimeOptions,
-  resolveLibraryBaseUrl,
-  resolveLibraryPorts,
-  resolveMergedLibraryBaseUrl,
-  resolveMergedLibraryPorts,
-} from './lib/options.ts';
+import { type LibraryRuntimeOptions, resolveMergedLibraryBaseUrl, resolveMergedLibraryPorts } from './lib/options.ts';
 import type { Result } from './shared/types.ts';
 
 export {
@@ -138,70 +132,6 @@ export type CrtClient = {
   ) => Promise<Result<Certificate, LookupError>>;
 };
 
-/** Search Certificate Transparency logs for a single Domain, returning a typed Result without throwing (D1, D6-D9, D38, D40). */
-export const searchCertificates = async (
-  domain: string,
-  options?: LibrarySearchOptions,
-): Promise<Result<readonly CertificateEntry[], SearchError>> => {
-  const ports = resolveLibraryPorts(options);
-  const baseUrl = resolveLibraryBaseUrl(options?.baseUrl, options?.env);
-  return runSearchCertificates(ports, domain, {
-    ...(options?.wildcard !== undefined ? { wildcard: options.wildcard } : {}),
-    ...(options?.excludeExpired !== undefined ? { excludeExpired: options.excludeExpired } : {}),
-    ...(options?.dedupe !== undefined ? { dedupe: options.dedupe } : {}),
-    ...(baseUrl !== undefined ? { baseUrl } : {}),
-    ...(options?.maxRetries !== undefined ? { maxRetries: options.maxRetries } : {}),
-    ...(options?.retryDelayMs !== undefined ? { retryDelayMs: options.retryDelayMs } : {}),
-  });
-};
-
-/** Search Certificate Transparency logs for multiple Domains with isolation and pacing, returning a typed Result (D7-D9, D14, D15, D19, D38, D40). */
-export const searchMultiDomainCertificates = async (
-  domains: readonly string[],
-  options?: LibraryMultiDomainSearchOptions,
-): Promise<Result<MultiDomainResult, SearchError>> => {
-  const ports = resolveLibraryPorts(options);
-  const baseUrl = resolveLibraryBaseUrl(options?.baseUrl, options?.env);
-  return runSearchMultiDomainCertificates(ports, domains, {
-    ...(options?.wildcard !== undefined ? { wildcard: options.wildcard } : {}),
-    ...(options?.excludeExpired !== undefined ? { excludeExpired: options.excludeExpired } : {}),
-    ...(options?.dedupe !== undefined ? { dedupe: options.dedupe } : {}),
-    ...(baseUrl !== undefined ? { baseUrl } : {}),
-    ...(options?.maxRetries !== undefined ? { maxRetries: options.maxRetries } : {}),
-    ...(options?.retryDelayMs !== undefined ? { retryDelayMs: options.retryDelayMs } : {}),
-    ...(options?.interDomainDelayMs !== undefined ? { interDomainDelayMs: options.interDomainDelayMs } : {}),
-  });
-};
-
-/** Find sorted, deduplicated lowercase Subdomains for a Domain, returning a typed Result without throwing (D6-D9, D12, D18, D38, D40, I4). */
-export const findSubdomains = async (
-  domain: string,
-  options?: LibraryFindSubdomainsOptions,
-): Promise<Result<readonly string[], SearchError>> => {
-  const ports = resolveLibraryPorts(options);
-  const baseUrl = resolveLibraryBaseUrl(options?.baseUrl, options?.env);
-  return runFindSubdomains(ports, domain, {
-    ...(options?.excludeExpired !== undefined ? { excludeExpired: options.excludeExpired } : {}),
-    ...(baseUrl !== undefined ? { baseUrl } : {}),
-    ...(options?.maxRetries !== undefined ? { maxRetries: options.maxRetries } : {}),
-    ...(options?.retryDelayMs !== undefined ? { retryDelayMs: options.retryDelayMs } : {}),
-  });
-};
-
-/** Look up a Certificate by its Certificate ID, fetching and validating its PEM document without throwing (D3, D4, D7-D9, D11, D20, D22, D38, D40, I3). */
-export const lookupCertificate = async (
-  id: string | number,
-  options?: LibraryLookupOptions,
-): Promise<Result<Certificate, LookupError>> => {
-  const ports = resolveLibraryPorts(options);
-  const baseUrl = resolveLibraryBaseUrl(options?.baseUrl, options?.env);
-  return runLookupCertificate(ports, id, {
-    ...(baseUrl !== undefined ? { baseUrl } : {}),
-    ...(options?.maxRetries !== undefined ? { maxRetries: options.maxRetries } : {}),
-    ...(options?.retryDelayMs !== undefined ? { retryDelayMs: options.retryDelayMs } : {}),
-  });
-};
-
 /** Create a reusable non-throwing client with shared defaults and per-call overrides (D9, D38, D40, D44). */
 export const createClient = (defaults: CrtClientOptions = {}): CrtClient => ({
   searchCertificates: async (domain, options) => {
@@ -261,3 +191,29 @@ export const createClient = (defaults: CrtClientOptions = {}): CrtClient => ({
     });
   },
 });
+
+const defaultClient: CrtClient = createClient();
+
+/** Search Certificate Transparency logs for a single Domain, returning a typed Result without throwing (D1, D6-D9, D38, D40). */
+export const searchCertificates = (
+  domain: string,
+  options?: LibrarySearchOptions,
+): Promise<Result<readonly CertificateEntry[], SearchError>> => defaultClient.searchCertificates(domain, options);
+
+/** Search Certificate Transparency logs for multiple Domains with isolation and pacing, returning a typed Result (D7-D9, D14, D15, D19, D38, D40). */
+export const searchMultiDomainCertificates = (
+  domains: readonly string[],
+  options?: LibraryMultiDomainSearchOptions,
+): Promise<Result<MultiDomainResult, SearchError>> => defaultClient.searchMultiDomainCertificates(domains, options);
+
+/** Find sorted, deduplicated lowercase Subdomains for a Domain, returning a typed Result without throwing (D6-D9, D12, D18, D38, D40, I4). */
+export const findSubdomains = (
+  domain: string,
+  options?: LibraryFindSubdomainsOptions,
+): Promise<Result<readonly string[], SearchError>> => defaultClient.findSubdomains(domain, options);
+
+/** Look up a Certificate by its Certificate ID, fetching and validating its PEM document without throwing (D3, D4, D7-D9, D11, D20, D22, D38, D40, I3). */
+export const lookupCertificate = (
+  id: string | number,
+  options?: LibraryLookupOptions,
+): Promise<Result<Certificate, LookupError>> => defaultClient.lookupCertificate(id, options);
