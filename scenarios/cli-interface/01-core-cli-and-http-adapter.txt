@@ -1,0 +1,168 @@
+# CI-3, D1, D2, D6, D12, D15: crt search prints pretty JSON Certificate Entries to stdout and exits 0
+> crt search EXAMPLE.COM --exclude-expired
+exit 0
+out: [
+out:   {
+out:     "issuer_ca_id": 183267,
+out:     "issuer_name": "C=US, O=Amazon, OU=Server CA 1B, CN=Amazon RSA 2048 M02",
+out:     "common_name": "example.com",
+out:     "name_value": "example.com",
+out:     "id": 9876543211,
+out:     "entry_timestamp": "2025-11-01T14:22:33.456",
+out:     "not_before": "2025-11-01T00:00:00",
+out:     "not_after": "2026-06-30T23:59:59",
+out:     "serial_number": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+out:     "result_count": 1
+out:   }
+out: ]
+> ct-log requests
+https://crt.sh/?q=example.com&output=json&exclude=expired
+
+# CI-3, D12, D18, D26, I4: crt subdomains prints sorted unique lowercase Subdomains or empty message
+> reset
+the world is back to its fixtures
+> crt subdomains example.com -e
+exit 0
+out: *.example.com
+out: example.com
+out: mail.example.com
+> crt subdomains no-certs.example
+exit 0
+out: No subdomains found.
+> ct-log requests
+https://crt.sh/?q=%25.example.com&output=json&exclude=expired
+https://crt.sh/?q=%25.no-certs.example&output=json
+
+# CI-4, D3, D4, D12, D21, D23, I3: crt cert prints JSON envelope by default and raw normalized PEM with --format pem
+> reset
+the world is back to its fixtures
+> crt cert 9876543210
+exit 0
+out: {
+out:   "id": 9876543210,
+out:   "url": "https://crt.sh/?id=9876543210",
+out:   "pem": "-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\n-----END CERTIFICATE-----"
+out: }
+> crt cert 9876543211 --format pem
+exit 0
+out: -----BEGIN CERTIFICATE-----
+out: MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
+out: AQAB
+out: -----END CERTIFICATE-----
+> ct-log requests
+https://crt.sh/?id=9876543210&opt=pem
+https://crt.sh/?id=9876543211&opt=pem
+
+# CI-2, D8, D16, D25, I2: Base URL precedence (subcommand flag > global flag > non-blank CRT_BASE_URL > default)
+> reset
+the world is back to its fixtures
+> env set CRT_BASE_URL https://env.example/ct
+env CRT_BASE_URL set
+> crt cert 9876543210 --format pem
+exit 0
+out: -----BEGIN CERTIFICATE-----
+out: MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
+out: -----END CERTIFICATE-----
+> crt --base-url https://global.example/ct cert 9876543210 --format pem
+exit 0
+out: -----BEGIN CERTIFICATE-----
+out: MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
+out: -----END CERTIFICATE-----
+> crt --base-url https://global.example/ct cert 9876543210 --base-url https://sub.example/ct --format pem
+exit 0
+out: -----BEGIN CERTIFICATE-----
+out: MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
+out: -----END CERTIFICATE-----
+> env set-blank CRT_BASE_URL
+env CRT_BASE_URL set to blank
+> crt cert 9876543210 --format pem
+exit 0
+out: -----BEGIN CERTIFICATE-----
+out: MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
+out: -----END CERTIFICATE-----
+> ct-log requests
+https://env.example/ct?id=9876543210&opt=pem
+https://global.example/ct?id=9876543210&opt=pem
+https://sub.example/ct?id=9876543210&opt=pem
+https://crt.sh/?id=9876543210&opt=pem
+
+# CI-1, CI-2, CI-10, D6, D8, D13, D20, D28, I1, I2: CLI parse errors and validation refusals write JSON to stderr and exit 1 without calling CT Log API
+> reset
+the world is back to its fixtures
+> crt foobar
+exit 1
+err: {
+err:   "error": "Unknown command: foobar. Run 'crt --help' for usage.",
+err:   "code": "UNKNOWN_COMMAND"
+err: }
+> crt search example.com --bogus
+exit 1
+err: {
+err:   "error": "Unknown flag: --bogus",
+err:   "code": "UNKNOWN_FLAG"
+err: }
+> crt search
+exit 1
+err: {
+err:   "error": "Missing required argument: <domains...>",
+err:   "code": "MISSING_ARG"
+err: }
+> crt cert
+exit 1
+err: {
+err:   "error": "Missing required argument: <id>",
+err:   "code": "MISSING_ARG"
+err: }
+> crt search example.com --format -w
+exit 1
+err: {
+err:   "error": "--format requires a value",
+err:   "code": "MISSING_VALUE"
+err: }
+> crt cert 9876543210 --format xml
+exit 1
+err: {
+err:   "error": "Unknown format: xml",
+err:   "code": "UNKNOWN_FORMAT"
+err: }
+> crt search localhost
+exit 1
+err: {
+err:   "error": "Invalid domain: localhost (must contain at least one dot)",
+err:   "code": "INVALID_DOMAIN"
+err: }
+> crt cert 0x1A
+exit 1
+err: {
+err:   "error": "Invalid certificate ID: 0x1A",
+err:   "code": "INVALID_CERT_ID"
+err: }
+> crt search example.com --base-url http://crt.sh
+exit 1
+err: {
+err:   "error": "Base URL must use https:// (http:// is allowed only for localhost or 127.0.0.1)",
+err:   "code": "INVALID_BASE_URL"
+err: }
+> ct-log requests
+no requests
+
+# CI-4, CI-10, D7, D11, D13, D22: transient retry succeeds and terminal not-found writes JSON error to stderr with exit 1
+> reset
+the world is back to its fixtures
+> ct-log fail-next http 502 1
+ct-log will fail the next 1 request with HTTP 502
+> crt cert 9876543210 --format pem --retries 1 --retry-delay 1000
+exit 0
+out: -----BEGIN CERTIFICATE-----
+out: MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
+out: -----END CERTIFICATE-----
+> clock
+2026-01-05T09:00:00.750Z
+> ct-log fail-next http 404 1
+ct-log will fail the next 1 request with HTTP 404
+> crt cert 9876543210
+exit 1
+err: {
+err:   "error": "Certificate not found",
+err:   "code": "NOT_FOUND"
+err: }

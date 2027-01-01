@@ -42,7 +42,7 @@ const formatEntryLine = (entry: CertificateEntry): string =>
 
 const pluralEntries = (count: number): string => `${count} ${count === 1 ? 'entry' : 'entries'}`;
 
-const parseBase10Int = (raw: string): number => (/^-?\d+$/.test(raw) ? Number(raw) : Number.NaN);
+const parseBase10Int = (raw: string): number => (/^\d+$/.test(raw) ? Number(raw) : Number.NaN);
 
 const parseSearchArgs = (args: readonly string[]): Result<ParsedSearchArgs, string> => {
   const domains: string[] = [];

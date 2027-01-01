@@ -26,7 +26,13 @@ describe('certificate harness retry flag parsing (CS-3, CL-3, D7)', () => {
     { name: 'lookup-certificate', command: lookupCertificate, args: ['9876543210', '--retries', '1e1'] },
     { name: 'lookup-certificate', command: lookupCertificate, args: ['9876543210', '--retries', '2.0'] },
     { name: 'lookup-certificate', command: lookupCertificate, args: ['9876543210', '--retry-delay', '1e3'] },
-  ])('$name refuses non-base-10 retry flag args $args with [INVALID_ARG]', async ({ command, args }) => {
+    { name: 'search-certificates', command: searchCertificates, args: ['example.com', '--retries', '-0'] },
+    { name: 'search-certificates', command: searchCertificates, args: ['example.com', '--retry-delay', '-0'] },
+    { name: 'find-subdomains', command: findSubdomains, args: ['example.com', '--retries', '-0'] },
+    { name: 'find-subdomains', command: findSubdomains, args: ['example.com', '--retry-delay', '-0'] },
+    { name: 'lookup-certificate', command: lookupCertificate, args: ['9876543210', '--retries', '-0'] },
+    { name: 'lookup-certificate', command: lookupCertificate, args: ['9876543210', '--retry-delay', '-0'] },
+  ])('$name refuses non-unsigned-base-10 retry flag args $args with [INVALID_ARG]', async ({ command, args }) => {
     const world = createWorld();
     const result = await command.run(args, world);
     expect(result.ok).toBe(false);

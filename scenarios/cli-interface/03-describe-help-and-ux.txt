@@ -1,0 +1,324 @@
+# CI-9, D28: no args, global/per-command --help, and --version print to stdout and exit 0 without network calls
+> crt
+exit 0
+out: Usage: crt [options] <command>
+out:
+out: Agent-friendly CLI for crt.sh Certificate Transparency log search
+out:
+out: Commands:
+out:   search <domains...>   Search certificates for one or more domains in CT logs
+out:   subdomains <domain>   Find unique subdomains for a domain via CT logs
+out:   cert <id>             Look up a specific certificate by its crt.sh ID
+out:
+out: Options:
+out:   --base-url <url>      Custom CT Log API base URL (overrides CRT_BASE_URL)
+out:   --describe            Print machine-readable JSON command schema
+out:   -V, --version         Print CLI version
+out:   -h, --help            Display help for command
+> crt --help
+exit 0
+out: Usage: crt [options] <command>
+out:
+out: Agent-friendly CLI for crt.sh Certificate Transparency log search
+out:
+out: Commands:
+out:   search <domains...>   Search certificates for one or more domains in CT logs
+out:   subdomains <domain>   Find unique subdomains for a domain via CT logs
+out:   cert <id>             Look up a specific certificate by its crt.sh ID
+out:
+out: Options:
+out:   --base-url <url>      Custom CT Log API base URL (overrides CRT_BASE_URL)
+out:   --describe            Print machine-readable JSON command schema
+out:   -V, --version         Print CLI version
+out:   -h, --help            Display help for command
+> crt search --help
+exit 0
+out: Usage: crt search <domains...> [options]
+out:
+out: Search certificates for one or more domains in CT logs
+out:
+out: Options:
+out:   -w, --wildcard        Prefix query with %. for subdomain search
+out:   -e, --exclude-expired Exclude expired certificates
+out:   -f, --format <format> Output format: json (default), table, csv, subdomains
+out:   -d, --dedupe          Deduplicate results by serial number
+out:   --base-url <url>      Custom CT Log API base URL (overrides CRT_BASE_URL)
+out:   --retries <n>         Retry attempts on transient failures (default 3, max 10)
+out:   --retry-delay <ms>    Base delay in ms between retries (default 2000, max 60000)
+out:   -h, --help            Display help for command
+> crt cert --help
+exit 0
+out: Usage: crt cert <id> [options]
+out:
+out: Look up a specific certificate by its crt.sh ID
+out:
+out: Options:
+out:   -f, --format <format> Output format: json (default), pem
+out:   --base-url <url>      Custom CT Log API base URL (overrides CRT_BASE_URL)
+out:   --retries <n>         Retry attempts on transient failures (default 3, max 10)
+out:   --retry-delay <ms>    Base delay in ms between retries (default 2000, max 60000)
+out:   -h, --help            Display help for command
+> crt --version
+exit 0
+out: 0.0.0
+> crt -V
+exit 0
+out: 0.0.0
+> ct-log requests
+no requests
+
+# CI-9, D28: flags-only without a command prints help to stdout and exits 1 regardless of flag order
+> reset
+the world is back to its fixtures
+> crt -w -e -d
+exit 1
+out: Usage: crt [options] <command>
+out:
+out: Agent-friendly CLI for crt.sh Certificate Transparency log search
+out:
+out: Commands:
+out:   search <domains...>   Search certificates for one or more domains in CT logs
+out:   subdomains <domain>   Find unique subdomains for a domain via CT logs
+out:   cert <id>             Look up a specific certificate by its crt.sh ID
+out:
+out: Options:
+out:   --base-url <url>      Custom CT Log API base URL (overrides CRT_BASE_URL)
+out:   --describe            Print machine-readable JSON command schema
+out:   -V, --version         Print CLI version
+out:   -h, --help            Display help for command
+> crt -w --base-url https://ctlogs.dev
+exit 1
+out: Usage: crt [options] <command>
+out:
+out: Agent-friendly CLI for crt.sh Certificate Transparency log search
+out:
+out: Commands:
+out:   search <domains...>   Search certificates for one or more domains in CT logs
+out:   subdomains <domain>   Find unique subdomains for a domain via CT logs
+out:   cert <id>             Look up a specific certificate by its crt.sh ID
+out:
+out: Options:
+out:   --base-url <url>      Custom CT Log API base URL (overrides CRT_BASE_URL)
+out:   --describe            Print machine-readable JSON command schema
+out:   -V, --version         Print CLI version
+out:   -h, --help            Display help for command
+> ct-log requests
+no requests
+
+# CI-9, D28: -- terminates flag parsing at root and inside subcommands so subsequent tokens are treated as positional arguments
+> reset
+the world is back to its fixtures
+> crt -- --help
+exit 1
+err: {
+err:   "error": "Unknown command: --help. Run 'crt --help' for usage.",
+err:   "code": "UNKNOWN_COMMAND"
+err: }
+> crt -- --describe
+exit 1
+err: {
+err:   "error": "Unknown command: --describe. Run 'crt --help' for usage.",
+err:   "code": "UNKNOWN_COMMAND"
+err: }
+> crt search --
+exit 1
+err: {
+err:   "error": "Missing required argument: <domains...>",
+err:   "code": "MISSING_ARG"
+err: }
+> crt search -- -w
+exit 1
+err: {
+err:   "error": "Invalid domain: -w (must contain at least one dot)",
+err:   "code": "INVALID_DOMAIN"
+err: }
+> crt cert -- --weird
+exit 1
+err: {
+err:   "error": "Invalid certificate ID: --weird",
+err:   "code": "INVALID_CERT_ID"
+err: }
+> ct-log requests
+no requests
+> crt --base-url https://ctlogs.dev -- search no-certs.example
+exit 0
+out: []
+> ct-log requests
+https://ctlogs.dev/?q=no-certs.example&output=json
+
+# CI-8, D1, D8, D12, D27: crt --describe outputs the machine-readable JSON schema without calling the CT Log API
+> reset
+the world is back to its fixtures
+> crt --describe
+exit 0
+out: {
+out:   "name": "crt-cli",
+out:   "description": "Agent-friendly CLI for crt.sh Certificate Transparency log search",
+out:   "commands": [
+out:     {
+out:       "name": "search",
+out:       "description": "Search certificates for one or more domains in CT logs",
+out:       "usage": "crt search <domains...>",
+out:       "args": [
+out:         {
+out:           "name": "domains",
+out:           "type": "string[]",
+out:           "required": true,
+out:           "description": "One or more domains to search for"
+out:         }
+out:       ],
+out:       "flags": [
+out:         {
+out:           "name": "--wildcard",
+out:           "alias": "-w",
+out:           "type": "boolean",
+out:           "default": false,
+out:           "description": "Prefix query with %. for subdomain search"
+out:         },
+out:         {
+out:           "name": "--exclude-expired",
+out:           "alias": "-e",
+out:           "type": "boolean",
+out:           "default": false,
+out:           "description": "Exclude expired certificates"
+out:         },
+out:         {
+out:           "name": "--format",
+out:           "alias": "-f",
+out:           "type": "string",
+out:           "default": "json",
+out:           "description": "Output format: json, table, csv, or subdomains"
+out:         },
+out:         {
+out:           "name": "--dedupe",
+out:           "alias": "-d",
+out:           "type": "boolean",
+out:           "default": false,
+out:           "description": "Deduplicate results by serial number"
+out:         },
+out:         {
+out:           "name": "--base-url",
+out:           "type": "string",
+out:           "default": "https://crt.sh/",
+out:           "description": "Custom CT Log API base URL (overrides CRT_BASE_URL)"
+out:         },
+out:         {
+out:           "name": "--retries",
+out:           "type": "number",
+out:           "default": 3,
+out:           "description": "Retry attempts on transient failures (max 10)"
+out:         },
+out:         {
+out:           "name": "--retry-delay",
+out:           "type": "number",
+out:           "default": 2000,
+out:           "description": "Base delay in ms between retries (max 60000)"
+out:         }
+out:       ],
+out:       "examples": [
+out:         "crt search example.com",
+out:         "crt search example.com example.org",
+out:         "crt search example.com -w -e -d",
+out:         "crt search example.com --format csv",
+out:         "crt search example.com --base-url https://ctlogs.dev",
+out:         "crt search example.com --retries 5 --retry-delay 4000"
+out:       ]
+out:     },
+out:     {
+out:       "name": "subdomains",
+out:       "description": "Find unique subdomains for a domain via CT logs",
+out:       "usage": "crt subdomains <domain>",
+out:       "args": [
+out:         {
+out:           "name": "domain",
+out:           "type": "string",
+out:           "required": true,
+out:           "description": "Domain to find subdomains for"
+out:         }
+out:       ],
+out:       "flags": [
+out:         {
+out:           "name": "--exclude-expired",
+out:           "alias": "-e",
+out:           "type": "boolean",
+out:           "default": false,
+out:           "description": "Exclude expired certificates"
+out:         },
+out:         {
+out:           "name": "--base-url",
+out:           "type": "string",
+out:           "default": "https://crt.sh/",
+out:           "description": "Custom CT Log API base URL (overrides CRT_BASE_URL)"
+out:         },
+out:         {
+out:           "name": "--retries",
+out:           "type": "number",
+out:           "default": 3,
+out:           "description": "Retry attempts on transient failures (max 10)"
+out:         },
+out:         {
+out:           "name": "--retry-delay",
+out:           "type": "number",
+out:           "default": 2000,
+out:           "description": "Base delay in ms between retries (max 60000)"
+out:         }
+out:       ],
+out:       "examples": [
+out:         "crt subdomains example.com",
+out:         "crt subdomains example.com -e"
+out:       ]
+out:     },
+out:     {
+out:       "name": "cert",
+out:       "description": "Look up a specific certificate by its crt.sh ID",
+out:       "usage": "crt cert <id>",
+out:       "args": [
+out:         {
+out:           "name": "id",
+out:           "type": "number",
+out:           "required": true,
+out:           "description": "Certificate ID on crt.sh"
+out:         }
+out:       ],
+out:       "flags": [
+out:         {
+out:           "name": "--format",
+out:           "alias": "-f",
+out:           "type": "string",
+out:           "default": "json",
+out:           "description": "Output format: json or pem"
+out:         },
+out:         {
+out:           "name": "--base-url",
+out:           "type": "string",
+out:           "default": "https://crt.sh/",
+out:           "description": "Custom CT Log API base URL (overrides CRT_BASE_URL)"
+out:         },
+out:         {
+out:           "name": "--retries",
+out:           "type": "number",
+out:           "default": 3,
+out:           "description": "Retry attempts on transient failures (max 10)"
+out:         },
+out:         {
+out:           "name": "--retry-delay",
+out:           "type": "number",
+out:           "default": 2000,
+out:           "description": "Base delay in ms between retries (max 60000)"
+out:         }
+out:       ],
+out:       "examples": [
+out:         "crt cert 12345678",
+out:         "crt cert 12345678 --format pem"
+out:       ]
+out:     }
+out:   ],
+out:   "api": {
+out:     "base_url": "https://crt.sh/",
+out:     "env_var": "CRT_BASE_URL",
+out:     "rate_limit": "5 requests/minute",
+out:     "max_results": 999
+out:   }
+out: }
+> ct-log requests
+no requests

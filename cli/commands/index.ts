@@ -1,7 +1,9 @@
 import type { Command } from '../command.ts';
 import { findSubdomains, lookupCertificate, searchCertificates } from './certificates.ts';
 import { clock } from './clock.ts';
+import { crt } from './crt.ts';
 import { ctLog } from './ct-log.ts';
+import { env } from './env.ts';
 
 /**
  * Every harness command, by the name you type. Each context's domain commands live in `./<context>.ts`, and each
@@ -11,6 +13,8 @@ export const commands: Readonly<Record<string, Command>> = {
   'search-certificates': searchCertificates,
   'find-subdomains': findSubdomains,
   'lookup-certificate': lookupCertificate,
+  crt,
   clock,
   'ct-log': ctLog,
+  env,
 };

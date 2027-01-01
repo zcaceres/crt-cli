@@ -1,0 +1,84 @@
+# CI-6, D12, D26: table format renders aligned columns and empty-results fallback
+> crt search example.com -e --format table
+exit 0
+out: ID           | Common Name                              | Not Before             | Not After              | Issuer
+out: ------------------------------------------------------------------------------------------------------------------
+out: 9876543211   | example.com                              | 2025-11-01T00:00:00    | 2026-06-30T23:59:59    | C=US, O=Amazon, OU=Server CA 1B, CN=Amazon RSA 2048 M02
+> crt search no-certs.example --format table
+exit 0
+out: No results found.
+
+# CI-6, D12, D26: CSV format outputs RFC 4180 rows quoting commas, quotes, newlines, null timestamp, and header-only when empty
+> reset
+the world is back to its fixtures
+> crt search example.com -w --format csv
+exit 0
+out: issuer_ca_id,issuer_name,common_name,name_value,id,entry_timestamp,not_before,not_after,serial_number,result_count
+out: 16418,"C=US, O=Let's Encrypt Authority X3, Inc., CN=R3",example.com,"example.com
+out: www.example.com",9876543210,,2025-06-01T00:00:00,2025-09-01T00:00:00,04a1b2c3d4e5f60718293a4b5c6d7e8f,2
+out: 183267,"C=US, O=Amazon, OU=Server CA 1B, CN=Amazon RSA 2048 M02",example.com,example.com,9876543211,2025-11-01T14:22:33.456,2025-11-01T00:00:00,2026-06-30T23:59:59,0f1e2d3c4b5a69788796a5b4c3d2e1f0,1
+out: 12345,"C=US, O=DigiCert ""Test"" CA, CN=DigiCert Global G2",*.example.com,"*.example.com
+out: Mail.Example.COM",9876543212,2025-04-15T08:00:00.000,2025-04-15T00:00:00,2026-04-15T23:59:59,aa11bb22cc33dd44ee55ff6600778899,1
+> crt search no-certs.example --format csv
+exit 0
+out: issuer_ca_id,issuer_name,common_name,name_value,id,entry_timestamp,not_before,not_after,serial_number,result_count
+
+# CI-6, D12, D26, I4: search --format subdomains derives sorted unique lowercase Subdomains or empty message
+> reset
+the world is back to its fixtures
+> crt search example.com -w -e --format subdomains
+exit 0
+out: *.example.com
+out: example.com
+out: mail.example.com
+> crt search no-certs.example --format subdomains
+exit 0
+out: No subdomains found.
+
+# CI-7, D7, D13, D15: multi-domain search outputs grouped JSON and exits 0 when all Domains succeed
+> reset
+the world is back to its fixtures
+> crt search EXAMPLE.COM no-certs.example -e
+exit 0
+out: {
+out:   "example.com": {
+out:     "entries": [
+out:       {
+out:         "issuer_ca_id": 183267,
+out:         "issuer_name": "C=US, O=Amazon, OU=Server CA 1B, CN=Amazon RSA 2048 M02",
+out:         "common_name": "example.com",
+out:         "name_value": "example.com",
+out:         "id": 9876543211,
+out:         "entry_timestamp": "2025-11-01T14:22:33.456",
+out:         "not_before": "2025-11-01T00:00:00",
+out:         "not_after": "2026-06-30T23:59:59",
+out:         "serial_number": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+out:         "result_count": 1
+out:       }
+out:     ]
+out:   },
+out:   "no-certs.example": {
+out:     "entries": []
+out:   }
+out: }
+> clock
+2026-01-05T09:00:01.500Z
+
+# CI-7, D12, D13, D14, D24, I1: multi-domain search isolates invalid Domains and upstream failures in sectioned stdout and exits 1
+> reset
+the world is back to its fixtures
+> ct-log fail-next http 404 1
+ct-log will fail the next 1 request with HTTP 404
+> crt search example.org localhost example.com -e --format subdomains
+exit 1
+out: === example.com ===
+out: example.com
+out:
+out: === example.org ===
+out: Error [HTTP_ERROR]: CT Log API returned HTTP 404
+out:
+out: === localhost ===
+out: Error [INVALID_DOMAIN]: Invalid domain: localhost (must contain at least one dot)
+> ct-log requests
+https://crt.sh/?q=example.org&output=json&exclude=expired
+https://crt.sh/?q=example.com&output=json&exclude=expired

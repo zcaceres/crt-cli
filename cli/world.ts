@@ -13,6 +13,7 @@ export type World = {
   readonly ctLogApi: CtLogApiMock;
   readonly sleep: SleepPort;
   readonly random: RandomPort;
+  readonly env: Map<string, string>;
 };
 
 export const createWorld = (): World => {
@@ -24,5 +25,6 @@ export const createWorld = (): World => {
       clock.advance({ ms });
     },
     random: () => 0.5,
+    env: new Map(),
   };
 };
