@@ -10,7 +10,6 @@ const SAMPLE_ENTRY = {
   common_name: 'example.com',
   name_value: 'example.com\nwww.example.com',
   id: 9876543210,
-  entry_timestamp: '2025-11-01T14:22:33.456',
   not_before: '2025-11-01T00:00:00',
   not_after: '2026-06-30T23:59:59',
   serial_number: '0f1e2d3c',
@@ -34,10 +33,10 @@ describe('createHttpCtLogApi live loopback integration (CI-5, D2, D3, D7, D10)',
         }, 200);
         return;
       }
-      if (url.searchParams.get('opt') === 'pem') {
-        const id = url.searchParams.get('id');
-        if (id === '9876543210') {
-          res.writeHead(200, { 'content-type': 'application/x-pem-file' });
+      const certId = url.searchParams.get('d');
+      if (certId !== null) {
+        if (certId === '9876543210') {
+          res.writeHead(200, { 'content-type': 'application/pkix-cert' });
           res.end(SAMPLE_PEM);
           return;
         }
@@ -82,6 +81,7 @@ describe('createHttpCtLogApi live loopback integration (CI-5, D2, D3, D7, D10)',
     if (search.ok) {
       expect(search.value).toHaveLength(1);
       expect(search.value[0]?.common_name).toBe('example.com');
+      expect(search.value[0]?.entry_timestamp).toBeNull();
     }
 
     const cert = await lookupCertificate(ports, 9876543210, { baseUrl, maxRetries: 0 });

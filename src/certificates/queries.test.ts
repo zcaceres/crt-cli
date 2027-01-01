@@ -324,14 +324,14 @@ describe('buildSearchUrl (CS-4, CS-5, CS-6, D2, D18)', () => {
   });
 });
 
-describe('parseSearchResponse (CS-4, CS-7, D17)', () => {
+describe('parseSearchResponse (CS-4, CS-7, D17, D29)', () => {
   it('treats empty, whitespace, and [] bodies as zero entries', () => {
     expect(parseSearchResponse('')).toEqual({ ok: true, value: [] });
     expect(parseSearchResponse('   \n\t  ')).toEqual({ ok: true, value: [] });
     expect(parseSearchResponse('[]')).toEqual({ ok: true, value: [] });
   });
 
-  it('parses valid Certificate Entry arrays into typed entries', () => {
+  it('parses valid Certificate Entry arrays and normalizes omitted entry_timestamp to null (D29)', () => {
     const body = JSON.stringify([
       {
         issuer_ca_id: 16418,
@@ -345,13 +345,47 @@ describe('parseSearchResponse (CS-4, CS-7, D17)', () => {
         serial_number: '04a1b2c3',
         result_count: 2,
       },
+      {
+        issuer_ca_id: 409703,
+        issuer_name: 'C=NL, O=eMudhra BV',
+        common_name: 'omitted.example.com',
+        name_value: 'omitted.example.com',
+        id: 30003111654,
+        not_before: '2026-10-20T21:19:03',
+        not_after: '2027-08-01T21:19:03',
+        serial_number: '298e8605',
+        result_count: 2,
+      },
     ]);
     const parsed = parseSearchResponse(body);
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {
-      expect(parsed.value).toHaveLength(1);
+      expect(parsed.value).toHaveLength(2);
       expect(parsed.value[0]?.id).toBe(CertificateId(9876543210));
+      expect(parsed.value[0]?.entry_timestamp).toBeNull();
+      expect(parsed.value[1]?.id).toBe(CertificateId(30003111654));
+      expect(parsed.value[1]?.entry_timestamp).toBeNull();
+      expect(Object.hasOwn(parsed.value[1] ?? {}, 'entry_timestamp')).toBe(true);
     }
+
+    const wrongTimestampType = parseSearchResponse(
+      JSON.stringify([
+        {
+          issuer_ca_id: 1,
+          issuer_name: 'Test CA',
+          common_name: 'example.com',
+          name_value: 'example.com',
+          id: 1,
+          entry_timestamp: 12345,
+          not_before: '2025-01-01T00:00:00',
+          not_after: '2026-01-01T00:00:00',
+          serial_number: 'aa',
+          result_count: 1,
+        },
+      ]),
+    );
+    expect(wrongTimestampType.ok).toBe(false);
+    if (!wrongTimestampType.ok) expect(wrongTimestampType.error.code).toBe('VALIDATION_ERROR');
   });
 
   it('rejects malformed JSON and schema mismatches with a single-line summary', () => {
@@ -402,6 +436,40 @@ describe('parseSearchResponse (CS-4, CS-7, D17)', () => {
         if (!result.ok) expect(result.error.code).toBe('PARSE_ERROR');
       }),
       { numRuns: 100 },
+    );
+  });
+
+  it('property (D29): omitted or null entry_timestamp always normalizes to null while strings are preserved', async () => {
+    const timestampVariantArb = fc.oneof(
+      fc.constant({ kind: 'omitted' as const }),
+      fc.constant({ kind: 'null' as const }),
+      fc.string({ maxLength: 30 }).map((value) => ({ kind: 'string' as const, value })),
+    );
+
+    await fc.assert(
+      fc.property(fc.integer({ min: 1, max: Number.MAX_SAFE_INTEGER }), timestampVariantArb, (id, variant) => {
+        const raw: Record<string, unknown> = {
+          issuer_ca_id: 1,
+          issuer_name: 'Test CA',
+          common_name: 'example.com',
+          name_value: 'example.com',
+          id,
+          not_before: '2025-01-01T00:00:00',
+          not_after: '2026-01-01T00:00:00',
+          serial_number: 'aa',
+          result_count: 1,
+        };
+        if (variant.kind === 'null') raw.entry_timestamp = null;
+        if (variant.kind === 'string') raw.entry_timestamp = variant.value;
+
+        const parsed = parseSearchResponse(JSON.stringify([raw]));
+        expect(parsed.ok).toBe(true);
+        if (parsed.ok) {
+          const expected = variant.kind === 'string' ? variant.value : null;
+          expect(parsed.value[0]?.entry_timestamp).toBe(expected);
+        }
+      }),
+      { numRuns: 150 },
     );
   });
 });
@@ -847,15 +915,15 @@ describe('buildCertificatePageUrl and buildCertificatePemUrl (CL-2, CL-4, D2, D3
   it('builds default and custom Base URL certificate page and PEM URLs', () => {
     const id = CertificateId(9876543210);
     expect(buildCertificatePageUrl(id)).toBe('https://crt.sh/?id=9876543210');
-    expect(buildCertificatePemUrl(id)).toBe('https://crt.sh/?id=9876543210&opt=pem');
+    expect(buildCertificatePemUrl(id)).toBe('https://crt.sh/?d=9876543210');
 
     const mirror = BaseUrl('https://ctlogs.dev/mirror');
     expect(buildCertificatePageUrl(id, mirror)).toBe('https://ctlogs.dev/mirror?id=9876543210');
-    expect(buildCertificatePemUrl(id, mirror)).toBe('https://ctlogs.dev/mirror?id=9876543210&opt=pem');
+    expect(buildCertificatePemUrl(id, mirror)).toBe('https://ctlogs.dev/mirror?d=9876543210');
 
     const local = BaseUrl('http://localhost:8080/');
     expect(buildCertificatePageUrl(id, local)).toBe('http://localhost:8080/?id=9876543210');
-    expect(buildCertificatePemUrl(id, local)).toBe('http://localhost:8080/?id=9876543210&opt=pem');
+    expect(buildCertificatePemUrl(id, local)).toBe('http://localhost:8080/?d=9876543210');
   });
 
   it('property (D3, D21, I2): preserves validated Base URLs and exact Certificate ID query parameters', async () => {
@@ -878,13 +946,14 @@ describe('buildCertificatePageUrl and buildCertificatePemUrl (CL-2, CL-4, D2, D3
         expect(pageUrl.pathname).toBe(expectedBase.pathname);
         expect([...pageUrl.searchParams.keys()]).toEqual(['id']);
         expect(pageUrl.searchParams.get('id')).toBe(String(rawId));
-        expect(pageUrl.searchParams.get('opt')).toBeNull();
+        expect(pageUrl.searchParams.get('d')).toBeNull();
 
         expect(pemUrl.origin).toBe(expectedBase.origin);
         expect(pemUrl.pathname).toBe(expectedBase.pathname);
-        expect([...pemUrl.searchParams.keys()]).toEqual(['id', 'opt']);
-        expect(pemUrl.searchParams.get('id')).toBe(String(rawId));
-        expect(pemUrl.searchParams.get('opt')).toBe('pem');
+        expect([...pemUrl.searchParams.keys()]).toEqual(['d']);
+        expect(pemUrl.searchParams.get('d')).toBe(String(rawId));
+        expect(pemUrl.searchParams.get('id')).toBeNull();
+        expect(pemUrl.searchParams.get('opt')).toBeNull();
       }),
       { numRuns: 150 },
     );

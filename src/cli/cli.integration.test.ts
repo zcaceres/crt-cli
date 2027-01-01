@@ -41,8 +41,8 @@ describe('crt CLI subprocess integration (CI-5, CI-8, CI-9, D1, D27, D28)', () =
   beforeAll(async () => {
     server = createServer((req, res) => {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1');
-      if (url.searchParams.get('opt') === 'pem' && url.searchParams.get('id') === '9876543210') {
-        res.writeHead(200, { 'content-type': 'application/x-pem-file' });
+      if (url.searchParams.get('d') === '9876543210') {
+        res.writeHead(200, { 'content-type': 'application/pkix-cert' });
         res.end(SAMPLE_PEM);
         return;
       }

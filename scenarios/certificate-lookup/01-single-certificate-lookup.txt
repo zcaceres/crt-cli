@@ -6,7 +6,7 @@ url=https://crt.sh/?id=9876543210
 MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
 -----END CERTIFICATE-----
 > ct-log requests
-https://crt.sh/?id=9876543210&opt=pem
+https://crt.sh/?d=9876543210
 
 # CL-5, D11, D23, I3: CRLF line endings and surrounding whitespace in PEM responses are normalized to trimmed LF
 > reset
@@ -19,7 +19,7 @@ MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
 AQAB
 -----END CERTIFICATE-----
 > ct-log requests
-https://crt.sh/?id=9876543211&opt=pem
+https://crt.sh/?d=9876543211
 
 # CL-2, CL-4, D2, D8, D16, D21, I2: custom HTTPS Base URL with path prefix and loopback HTTP Base URL
 > reset
@@ -43,9 +43,9 @@ url=http://127.0.0.1:8080/?id=9876543210
 MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
 -----END CERTIFICATE-----
 > ct-log requests
-https://ctlogs.dev/mirror?id=9876543210&opt=pem
-http://localhost:8080/?id=9876543210&opt=pem
-http://127.0.0.1:8080/?id=9876543210&opt=pem
+https://ctlogs.dev/mirror?d=9876543210
+http://localhost:8080/?d=9876543210
+http://127.0.0.1:8080/?d=9876543210
 
 # CL-1, CL-2, D6, D8, D16, D20, I1, I2: invalid Certificate IDs and disallowed Base URLs are refused without calling the CT Log API
 > reset

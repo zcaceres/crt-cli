@@ -248,7 +248,7 @@ export const buildCertificatePageUrl = (id: CertificateId, baseUrl?: BaseUrl): s
 /** Build the CT Log API PEM download URL on the configured Base URL (D2, D3). */
 export const buildCertificatePemUrl = (id: CertificateId, baseUrl?: BaseUrl): string => {
   const url = new URL(baseUrl ?? DEFAULT_BASE_URL);
-  url.search = new URLSearchParams({ id: String(id), opt: 'pem' }).toString();
+  url.search = new URLSearchParams({ d: String(id) }).toString();
   return url.toString();
 };
 

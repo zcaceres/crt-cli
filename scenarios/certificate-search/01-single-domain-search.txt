@@ -47,6 +47,15 @@ ct-log will return an empty body for empty.example
 > search-certificates empty.example
 0 entries
 
+# CS-4, D29: Certificate Entries omitting entry_timestamp are accepted and normalized to null
+> reset
+the world is back to its fixtures
+> ct-log raw-body omitted-ts.example [{"issuer_ca_id":409703,"issuer_name":"C=NL, O=eMudhra BV","common_name":"omitted-ts.example","name_value":"omitted-ts.example","id":30003111654,"not_before":"2026-10-20T21:19:03","not_after":"2027-08-01T21:19:03","serial_number":"298e86054c63f655","result_count":2}]
+ct-log will return a raw body for omitted-ts.example
+> search-certificates omitted-ts.example
+1 entry
+30003111654 omitted-ts.example (2026-10-20T21:19:03..2027-08-01T21:19:03) serial=298e86054c63f655
+
 # CS-2, D2, D8, D16, I2: custom HTTPS base URL with path prefix and loopback HTTP base URL
 > reset
 the world is back to its fixtures

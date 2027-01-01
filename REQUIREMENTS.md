@@ -70,19 +70,19 @@ behavior rather than as a `D#`.
 | System | What we need from it | Source |
 |---|---|---|
 | Clock | the current time and wait timing for retries and multi-domain pacing | |
-| CT Log API (crt.sh) | JSON certificate search by domain query (with wildcard and exclude-expired options) and PEM certificate retrieval by certificate ID (`?id=<id>&opt=pem`), defaulting to `https://crt.sh/` with a configurable base URL for compatible mirrors | [Legacy implementation](legacy/src/api.ts), D2, D3 |
+| CT Log API (crt.sh) | JSON certificate search by domain query (with wildcard and exclude-expired options) and PEM certificate retrieval by certificate ID (`?d=<id>`), defaulting to `https://crt.sh/` with a configurable base URL for compatible mirrors | [Legacy implementation](legacy/src/api.ts), D2, D3 |
 
 ## Functional Requirements
 
 ### Certificate search and subdomain discovery
 
-- Callers can `search certificates` for one or more validated Domains against the configured CT Log API, with input normalization (trim, lowercase, and batch deduplication), optional wildcard prefixing (normalizing leading `%.` and `*.`), expired-certificate exclusion (`exclude=expired`), empty HTTP 200 body handling, and serial-number deduplication keeping the first matching Certificate Entry (D1, D2, D6, D12, D15, D17, D18).
+- Callers can `search certificates` for one or more validated Domains against the configured CT Log API, with input normalization (trim, lowercase, and batch deduplication), optional wildcard prefixing (normalizing leading `%.` and `*.`), expired-certificate exclusion (`exclude=expired`), empty HTTP 200 body handling, missing `entry_timestamp` normalization to `null`, and serial-number deduplication keeping the first matching Certificate Entry (D1, D2, D6, D12, D15, D17, D18, D29).
 - Callers can `find subdomains` for a validated Domain by performing a wildcard certificate search (with optional expired-certificate exclusion) and deriving a sorted, deduplicated list of lowercase Subdomains from `name_value` fields while preserving wildcard entries such as `*.example.com` (D1, D6, D12, D15, D18).
 - Multi-domain searches validate each Domain independently (recording per-domain `INVALID_DOMAIN` errors without querying invalid Domains), query unique valid Domains sequentially with a 1500 ms delay between domains, collect per-domain Certificate Entries and per-domain errors independently so one failing domain does not abort the batch, and return an empty Multi-Domain Result for an empty Domain list (D7, D14, D15, D19).
 
 ### Certificate lookup
 
-- Callers can `lookup certificate` by a validated positive safe-integer Certificate ID (string or number, trimmed, with no leading zeros), failing with `INVALID_CERT_ID` before any network request when invalid, and fetching the certificate PEM from `?id=<id>&opt=pem` on the configured CT Log API (D2, D3, D6, D20).
+- Callers can `lookup certificate` by a validated positive safe-integer Certificate ID (string or number, trimmed, with no leading zeros), failing with `INVALID_CERT_ID` before any network request when invalid, and fetching the certificate PEM from `?d=<id>` on the configured CT Log API (D2, D3, D6, D20).
 - `lookup certificate` requires a single well-formed `-----BEGIN CERTIFICATE-----` to `-----END CERTIFICATE-----` PEM block with non-empty valid base64 payload lines and no extra text, normalizes line endings to trimmed LF, and returns a structured `{ id, url, pem }` Certificate envelope whose `url` is `<baseUrl>?id=<id>`; HTTP `404` and empty or HTML HTTP 200 bodies return `NOT_FOUND`, and other non-PEM or malformed payloads return `PARSE_ERROR` (D4, D11, D21, D22, D23).
 
 ### Validation, resilience, and base URL configuration
@@ -141,7 +141,7 @@ question is resolved.
 
 ### D3. Certificate lookup fetches PEM from the CT Log API
 
-- **Decided (2026-12-29):** Looking up a certificate by its crt.sh ID validates the ID and fetches the certificate's PEM document from the configured CT Log API (`?id=<id>&opt=pem`) using the same retry and error handling as certificate searches. This replaces the legacy placeholder behavior that returned only a static URL without making a network request.
+- **Decided (2026-12-30):** Looking up a certificate by its crt.sh ID validates the ID and fetches the certificate's PEM document from the configured CT Log API (`?d=<id>`) using the same retry and error handling as certificate searches. This matches live `crt.sh`'s raw PEM download endpoint (`application/pkix-cert`) and replaces the legacy placeholder behavior that returned only a static URL without making a network request.
 
 ### D4. Certificate lookup returns a structured envelope with raw PEM
 
@@ -213,7 +213,7 @@ question is resolved.
 
 ### D21. Certificate envelope URL
 
-- **Decided (2026-12-30):** While `lookup certificate` fetches PEM data from `<baseUrl>?id=<id>&opt=pem` (D3), the `url` field in the returned `{ id, url, pem }` Certificate envelope uses the human-readable certificate detail URL `<baseUrl>?id=<id>` on the configured Base URL (preserving legacy `url` parity alongside the raw PEM text in D4).
+- **Decided (2026-12-30):** While `lookup certificate` fetches PEM data from `<baseUrl>?d=<id>` (D3), the `url` field in the returned `{ id, url, pem }` Certificate envelope uses the human-readable certificate detail URL `<baseUrl>?id=<id>` on the configured Base URL (preserving legacy `url` parity alongside the raw PEM text in D4).
 
 ### D22. HTTP 404 mapped to NOT_FOUND on certificate lookup
 
@@ -242,6 +242,10 @@ question is resolved.
 ### D28. CLI help, version, flags-only, and end-of-flags behavior
 
 - **Decided (2026-12-30):** Running `crt` with no arguments, `--help`/`-h` (global or per-command), `--version`/`-V`, or `--describe` writes to `stdout` and exits 0. Running `crt` with flags only and no command writes help to `stdout` and exits 1; unknown commands, unknown flags, missing arguments or flag values, and unknown formats write JSON `{ error, code }` to `stderr` and exit 1; and `--` ends flag parsing so subsequent tokens are treated as positional arguments (D13).
+
+### D29. Optional `entry_timestamp` normalized to `null`
+
+- **Decided (2026-12-30):** Because live `crt.sh` and compatible mirrors may omit `entry_timestamp` (or return `null`) in JSON search entries, `CertificateEntrySchema` accepts an omitted `entry_timestamp` and normalizes missing values to `null`. This prevents live search schema failures while keeping the `entry_timestamp: string | null` contract consistent across JSON output, CSV formatting, and TypeScript types.
 
 ## Undecided Questions
 

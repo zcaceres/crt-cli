@@ -492,7 +492,7 @@ describe('lookupCertificate (CL-1..CL-9, D3, D4, D7, D11, D20..D23, I1..I3)', ()
     expect(sleeps).toEqual([]);
   });
 
-  it('fetches PEM from ?id=<id>&opt=pem with the 30s timeout and returns the Certificate envelope (D3, D4, D21)', async () => {
+  it('fetches PEM from ?d=<id> with the 30s timeout and returns the Certificate envelope (D3, D4, D21)', async () => {
     const calls: Array<{ readonly url: string; readonly timeoutMs: number }> = [];
     const { ports } = makePorts(async (url, timeoutMs) => {
       calls.push({ url, timeoutMs });
@@ -520,8 +520,8 @@ describe('lookupCertificate (CL-1..CL-9, D3, D4, D7, D11, D20..D23, I1..I3)', ()
     });
 
     expect(calls).toEqual([
-      { url: 'https://crt.sh/?id=9876543210&opt=pem', timeoutMs: 30_000 },
-      { url: 'https://ctlogs.dev/mirror?id=9876543210&opt=pem', timeoutMs: 30_000 },
+      { url: 'https://crt.sh/?d=9876543210', timeoutMs: 30_000 },
+      { url: 'https://ctlogs.dev/mirror?d=9876543210', timeoutMs: 30_000 },
     ]);
   });
 

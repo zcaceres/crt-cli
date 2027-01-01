@@ -77,13 +77,12 @@ export const createCtLogApiMock = (now: Now): CtLogApiMock => {
 
   const fetchCertificate: CtLogApiPort = async (rawUrl, timeoutMs) => {
     const parsed = new URL(rawUrl);
-    const id = parsed.searchParams.get('id');
-    const opt = parsed.searchParams.get('opt');
+    const id = parsed.searchParams.get('d');
     if (id === null || !/^[1-9]\d*$/.test(id)) {
-      throw new Error(`CT Log API contract violation: missing or invalid "id" parameter in ${rawUrl}`);
+      throw new Error(`CT Log API contract violation: missing or invalid "d" parameter in ${rawUrl}`);
     }
-    if (opt !== 'pem') {
-      throw new Error(`CT Log API contract violation: expected opt=pem in ${rawUrl}`);
+    if ([...parsed.searchParams.keys()].some((key) => key !== 'd')) {
+      throw new Error(`CT Log API contract violation: unexpected query parameter in ${rawUrl}`);
     }
 
     recordedRequests.push(rawUrl);

@@ -28,9 +28,9 @@ error: [NOT_FOUND] Certificate not found
 > clock
 2026-01-05T09:00:00.000Z
 > ct-log requests
-https://crt.sh/?id=9876543210&opt=pem
-https://crt.sh/?id=9876543210&opt=pem
-https://crt.sh/?id=9876543210&opt=pem
+https://crt.sh/?d=9876543210
+https://crt.sh/?d=9876543210
+https://crt.sh/?d=9876543210
 
 # CL-7, D11, D23, I3: plain text, empty PEM body, invalid base64, extra surrounding text, and multiple PEM blocks fail immediately with PARSE_ERROR
 > reset
@@ -58,11 +58,11 @@ error: [PARSE_ERROR] Invalid PEM certificate response from CT Log API
 > clock
 2026-01-05T09:00:00.000Z
 > ct-log requests
-https://crt.sh/?id=9876543210&opt=pem
-https://crt.sh/?id=9876543210&opt=pem
-https://crt.sh/?id=9876543210&opt=pem
-https://crt.sh/?id=9876543210&opt=pem
-https://crt.sh/?id=9876543210&opt=pem
+https://crt.sh/?d=9876543210
+https://crt.sh/?d=9876543210
+https://crt.sh/?d=9876543210
+https://crt.sh/?d=9876543210
+https://crt.sh/?d=9876543210
 
 # CL-8, D7: transient HTTP 502 recovers on retry after equal-jitter backoff (1500ms at deterministic 0.5 jitter)
 > reset
@@ -78,8 +78,8 @@ MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
 > clock
 2026-01-05T09:00:01.500Z
 > ct-log requests
-https://crt.sh/?id=9876543210&opt=pem
-https://crt.sh/?id=9876543210&opt=pem
+https://crt.sh/?d=9876543210
+https://crt.sh/?d=9876543210
 
 # CL-8, D7: persistent transient HTTP 429 retries 3 times (1500ms + 3000ms + 6000ms = 10.5s) then fails with SERVER_ERROR
 > reset
@@ -91,10 +91,10 @@ error: [SERVER_ERROR] CT Log API returned HTTP 429 (upstream overloaded or rate-
 > clock
 2026-01-05T09:00:10.500Z
 > ct-log requests
-https://crt.sh/?id=9876543210&opt=pem
-https://crt.sh/?id=9876543210&opt=pem
-https://crt.sh/?id=9876543210&opt=pem
-https://crt.sh/?id=9876543210&opt=pem
+https://crt.sh/?d=9876543210
+https://crt.sh/?d=9876543210
+https://crt.sh/?d=9876543210
+https://crt.sh/?d=9876543210
 
 # CL-8, D7: network error and timeout retry until configured retry limit is exhausted
 > reset
@@ -110,10 +110,10 @@ error: [NETWORK_ERROR] Network error: request timed out after 30000ms
 > clock
 2026-01-05T09:00:01.500Z
 > ct-log requests
-https://crt.sh/?id=9876543210&opt=pem
-https://crt.sh/?id=9876543210&opt=pem
-https://crt.sh/?id=9876543210&opt=pem
-https://crt.sh/?id=9876543210&opt=pem
+https://crt.sh/?d=9876543210
+https://crt.sh/?d=9876543210
+https://crt.sh/?d=9876543210
+https://crt.sh/?d=9876543210
 
 # CL-8, D7: zero retries disables retrying on transient HTTP errors without sleeping
 > reset
@@ -125,7 +125,7 @@ error: [SERVER_ERROR] CT Log API returned HTTP 503 (upstream overloaded or rate-
 > clock
 2026-01-05T09:00:00.000Z
 > ct-log requests
-https://crt.sh/?id=9876543210&opt=pem
+https://crt.sh/?d=9876543210
 
 # CL-9, D7: non-retryable HTTP error other than 404 fails immediately without retrying
 > reset
@@ -137,4 +137,4 @@ error: [HTTP_ERROR] CT Log API returned HTTP 500
 > clock
 2026-01-05T09:00:00.000Z
 > ct-log requests
-https://crt.sh/?id=9876543210&opt=pem
+https://crt.sh/?d=9876543210

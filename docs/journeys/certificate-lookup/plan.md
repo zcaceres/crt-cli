@@ -17,7 +17,7 @@ External designs, flows, tickets, and documents referenced during this journey's
 
 A caller invokes `lookup certificate` with a `Certificate ID`, optional retry settings, and an optional custom `Base
 URL`. Pure domain functions in `src/certificates/` validate the inputs before any network call, construct both the
-PEM download URL (`?id=<id>&opt=pem`) and the human-readable certificate page URL (`?id=<id>`), validate and normalize
+PEM download URL (`?d=<id>`) and the human-readable certificate page URL (`?id=<id>`), validate and normalize
 the single-block PEM response, and assemble the `Certificate` envelope (`{ id, url, pem }`). All HTTP calls and retry
 waits pass through declared ports backed by the in-memory Clock and CT Log API mocks in the harness (and later by real
 HTTP fetch and timers in the application shell).
@@ -40,7 +40,7 @@ commands to drive normal and failure behavior.
 | System | What we need from it | World commands |
 |---|---|---|
 | clock | wait pacing for retry backoff | `clock`, `clock advance <duration>`, `clock set <time>` |
-| ct-log-api | HTTP GET against `<baseUrl>?id=<id>&opt=pem` returning a PEM certificate document (or empty body / HTML page / malformed body / HTTP error / timeout / network error) | `ct-log requests`, `ct-log fail-next <network\|timeout\|http> ...`, `ct-log cert-empty-body <id>`, `ct-log cert-raw-body <id> <body...>` |
+| ct-log-api | HTTP GET against `<baseUrl>?d=<id>` returning a PEM certificate document (or empty body / HTML page / malformed body / HTTP error / timeout / network error) | `ct-log requests`, `ct-log fail-next <network\|timeout\|http> ...`, `ct-log cert-empty-body <id>`, `ct-log cert-raw-body <id> <body...>` |
 
 ## Slices
 
@@ -51,7 +51,7 @@ in progress and a scenario in `scenarios/certificate-lookup/`.
 
 ### Done
 
-1. **Single certificate lookup:** `Certificate ID` and `Base URL` validation, PEM fetch from `?id=<id>&opt=pem`, strict single-block PEM validation and LF normalization, `{ id, url, pem }` `Certificate` envelope, CT Log API mock PEM fixtures, and the `lookup-certificate` harness command. Covers CL-1, CL-2, CL-4, and CL-5. ([runbook](runbook.md), `scenarios/certificate-lookup/01-single-certificate-lookup.txt`)
+1. **Single certificate lookup:** `Certificate ID` and `Base URL` validation, PEM fetch from `?d=<id>`, strict single-block PEM validation and LF normalization, `{ id, url, pem }` `Certificate` envelope, CT Log API mock PEM fixtures, and the `lookup-certificate` harness command. Covers CL-1, CL-2, CL-4, and CL-5. ([runbook](runbook.md), `scenarios/certificate-lookup/01-single-certificate-lookup.txt`)
 2. **Not-found, parse errors, and resilient retries:** Retry-setting validation, equal-jitter backoff retries on network errors, 30-second timeouts, and HTTP `429`/`502`/`503`/`504`, immediate `NOT_FOUND` on HTTP `404` and empty/HTML HTTP 200 responses, immediate `PARSE_ERROR` on non-PEM/corrupted/extra-text/multi-block bodies, immediate `HTTP_ERROR` on other non-retryable HTTP statuses, and CT Log API mock certificate world commands. Covers CL-3, CL-6, CL-7, CL-8, and CL-9. ([runbook](runbook.md), `scenarios/certificate-lookup/02-resilient-lookup-and-errors.txt`)
 
 ### Next

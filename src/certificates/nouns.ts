@@ -19,7 +19,7 @@ export const CertificateEntrySchema = z.object({
     .int()
     .positive()
     .transform((value) => CertificateId(value)),
-  entry_timestamp: z.string().nullable(),
+  entry_timestamp: z.string().nullable().optional().default(null),
   not_before: z.string(),
   not_after: z.string(),
   serial_number: z.string(),
