@@ -6,6 +6,7 @@ import { ctLog } from './ct-log.ts';
 import { env } from './env.ts';
 import { libCommand } from './lib.ts';
 import { mcp } from './mcp.ts';
+import { packaging } from './packaging.ts';
 
 /**
  * Every harness command, by the name you type. Each context's domain commands live in `./<context>.ts`, and each
@@ -18,6 +19,7 @@ export const commands: Readonly<Record<string, Command>> = {
   crt,
   lib: libCommand,
   mcp,
+  packaging,
   clock,
   'ct-log': ctLog,
   env,
