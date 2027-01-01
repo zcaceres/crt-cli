@@ -1,3 +1,4 @@
+import { readNonBlankEnv } from '../runtime/ports.ts';
 import { PACKAGE_VERSION } from '../runtime/version.ts';
 import { err, ok, type Result } from '../shared/types.ts';
 
@@ -23,11 +24,10 @@ export type McpCliParseError = {
   readonly message: string;
 };
 
-export type McpCliImmediateResult = {
-  readonly exitCode: 0 | 1;
-  readonly stdout: string;
-  readonly stderr: string;
-};
+export type ResolvedMcpCliAction =
+  | { readonly kind: 'exit'; readonly exitCode: 0 | 1; readonly stdout: string; readonly stderr: string }
+  | { readonly kind: 'stdio' }
+  | ({ readonly kind: 'http' } & HttpTransportConfig);
 
 /** Render `crt-mcp` CLI usage help (MS-7, MS-11, D35). */
 export const renderMcpHelp = (): string =>
@@ -38,8 +38,8 @@ export const renderMcpHelp = (): string =>
     '',
     'Options:',
     '  --http                Start stateless Streamable HTTP transport instead of stdio',
-    '  --host <host>         Host interface for Streamable HTTP (default: 127.0.0.1, env: HOST)',
-    '  --port <port>         Port for Streamable HTTP (default: 3000, env: PORT)',
+    `  --host <host>         Host interface for Streamable HTTP (default: ${DEFAULT_HTTP_HOST}, env: HOST)`,
+    `  --port <port>         Port for Streamable HTTP (default: ${DEFAULT_HTTP_PORT}, env: PORT)`,
     '  -V, --version         Print MCP server version',
     '  -h, --help            Display help for command',
   ].join('\n');
@@ -54,12 +54,6 @@ const parsePortString = (raw: string): Result<number, McpCliParseError> => {
     return err({ code: 'INVALID_ARG', message: `Port must be an integer between 0 and ${MAX_TCP_PORT}` });
   }
   return ok(value);
-};
-
-const nonBlankEnv = (value: string | undefined): string | undefined => {
-  if (value === undefined) return undefined;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
 };
 
 /** Parse `crt-mcp` CLI arguments and environment variables into an action or transport config (MS-7, MS-11, D30, D35). */
@@ -112,7 +106,7 @@ export const parseMcpCliArgs = (
     return err({ code: 'INVALID_ARG', message: `Unexpected argument: ${token}` });
   }
 
-  const rawEnvTransport = nonBlankEnv(env.MCP_TRANSPORT)?.toLowerCase();
+  const rawEnvTransport = readNonBlankEnv(env.MCP_TRANSPORT)?.toLowerCase();
   if (rawEnvTransport !== undefined && rawEnvTransport !== 'stdio' && rawEnvTransport !== 'http') {
     return err({ code: 'INVALID_ARG', message: 'MCP_TRANSPORT must be "stdio" or "http"' });
   }
@@ -129,13 +123,13 @@ export const parseMcpCliArgs = (
     return ok({ kind: 'stdio' });
   }
 
-  const rawHost = hostFlag ?? nonBlankEnv(env.HOST) ?? DEFAULT_HTTP_HOST;
+  const rawHost = hostFlag ?? readNonBlankEnv(env.HOST) ?? DEFAULT_HTTP_HOST;
   const host = rawHost.trim();
   if (host.length === 0) {
     return err({ code: 'INVALID_ARG', message: 'Host must not be empty' });
   }
 
-  const rawPort = portFlag ?? nonBlankEnv(env.PORT);
+  const rawPort = portFlag ?? readNonBlankEnv(env.PORT);
   let port = DEFAULT_HTTP_PORT;
   if (rawPort !== undefined) {
     const parsedPort = parsePortString(rawPort);
@@ -146,14 +140,15 @@ export const parseMcpCliArgs = (
   return ok({ kind: 'http', host, port });
 };
 
-/** Evaluate immediate CLI actions (`--help`, `--version`, parse error) without starting a transport. */
-export const evaluateMcpCliImmediate = (
+/** Resolve `crt-mcp` CLI arguments and environment into either an immediate exit output or a transport start action. */
+export const resolveMcpCliAction = (
   argv: readonly string[],
   env: Readonly<Record<string, string | undefined>> = {},
-): McpCliImmediateResult | undefined => {
+): ResolvedMcpCliAction => {
   const parsed = parseMcpCliArgs(argv, env);
   if (!parsed.ok) {
     return {
+      kind: 'exit',
       exitCode: 1,
       stdout: '',
       stderr: `Error [${parsed.error.code}]: ${parsed.error.message}`,
@@ -161,12 +156,13 @@ export const evaluateMcpCliImmediate = (
   }
   switch (parsed.value.kind) {
     case 'help':
-      return { exitCode: 0, stdout: renderMcpHelp(), stderr: '' };
+      return { kind: 'exit', exitCode: 0, stdout: renderMcpHelp(), stderr: '' };
     case 'version':
-      return { exitCode: 0, stdout: PACKAGE_VERSION, stderr: '' };
+      return { kind: 'exit', exitCode: 0, stdout: PACKAGE_VERSION, stderr: '' };
     case 'stdio':
+      return { kind: 'stdio' };
     case 'http':
-      return undefined;
+      return { kind: 'http', host: parsed.value.host, port: parsed.value.port };
     default:
       return parsed.value satisfies never;
   }

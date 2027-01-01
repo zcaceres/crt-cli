@@ -1,5 +1,30 @@
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
+import {
+  DEFAULT_MAX_RETRIES,
+  DEFAULT_RETRY_DELAY_MS,
+  MAX_ALLOWED_RETRIES,
+  MAX_ALLOWED_RETRY_DELAY_MS,
+} from '../certificates/nouns.ts';
+
+const SHARED_NETWORK_INPUT_FIELDS = {
+  baseUrl: z
+    .string()
+    .describe('Custom CT Log API base URL (overrides CRT_BASE_URL; https:// or loopback http://)')
+    .optional(),
+  maxRetries: z
+    .number()
+    .describe(
+      `Retry attempts on transient CT Log API failures (integer 0-${MAX_ALLOWED_RETRIES}, default ${DEFAULT_MAX_RETRIES})`,
+    )
+    .optional(),
+  retryDelayMs: z
+    .number()
+    .describe(
+      `Base delay in ms between retries (integer 0-${MAX_ALLOWED_RETRY_DELAY_MS}, default ${DEFAULT_RETRY_DELAY_MS})`,
+    )
+    .optional(),
+};
 
 /** Shared read-only, non-destructive, idempotent, open-world annotations for CT Log API MCP tools (D31). */
 export const READ_ONLY_OPEN_WORLD_ANNOTATIONS: ToolAnnotations = {
@@ -31,15 +56,7 @@ export const SearchCertificatesInputSchema = z.strictObject({
   excludeExpired: z.boolean().default(false).describe('Exclude expired certificates').optional(),
   dedupe: z.boolean().default(false).describe('Deduplicate results by serial number').optional(),
   format: SearchFormatSchema.default('json').describe('Output text format: json, table, csv, or subdomains').optional(),
-  baseUrl: z
-    .string()
-    .describe('Custom CT Log API base URL (overrides CRT_BASE_URL; https:// or loopback http://)')
-    .optional(),
-  maxRetries: z
-    .number()
-    .describe('Retry attempts on transient CT Log API failures (integer 0-10, default 3)')
-    .optional(),
-  retryDelayMs: z.number().describe('Base delay in ms between retries (integer 0-60000, default 2000)').optional(),
+  ...SHARED_NETWORK_INPUT_FIELDS,
 });
 
 export const DomainEntriesResultSchema = z.strictObject({
@@ -57,15 +74,7 @@ export const SearchCertificatesOutputSchema = z.strictObject({
 export const FindSubdomainsInputSchema = z.strictObject({
   domain: z.string().describe('Domain to find unique subdomains for'),
   excludeExpired: z.boolean().default(false).describe('Exclude expired certificates').optional(),
-  baseUrl: z
-    .string()
-    .describe('Custom CT Log API base URL (overrides CRT_BASE_URL; https:// or loopback http://)')
-    .optional(),
-  maxRetries: z
-    .number()
-    .describe('Retry attempts on transient CT Log API failures (integer 0-10, default 3)')
-    .optional(),
-  retryDelayMs: z.number().describe('Base delay in ms between retries (integer 0-60000, default 2000)').optional(),
+  ...SHARED_NETWORK_INPUT_FIELDS,
 });
 
 export const FindSubdomainsOutputSchema = z.strictObject({
@@ -79,15 +88,7 @@ export const LookupCertFormatSchema = z.enum(['json', 'pem']);
 export const LookupCertInputSchema = z.strictObject({
   id: z.union([z.string(), z.number()]).describe('Certificate ID on crt.sh (positive safe integer or numeric string)'),
   format: LookupCertFormatSchema.default('json').describe('Output text format: json (default) or pem').optional(),
-  baseUrl: z
-    .string()
-    .describe('Custom CT Log API base URL (overrides CRT_BASE_URL; https:// or loopback http://)')
-    .optional(),
-  maxRetries: z
-    .number()
-    .describe('Retry attempts on transient CT Log API failures (integer 0-10, default 3)')
-    .optional(),
-  retryDelayMs: z.number().describe('Base delay in ms between retries (integer 0-60000, default 2000)').optional(),
+  ...SHARED_NETWORK_INPUT_FIELDS,
 });
 
 export const LookupCertOutputSchema = z.strictObject({

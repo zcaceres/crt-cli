@@ -1,5 +1,6 @@
 import type { CertificatePorts } from '../certificates/ports.ts';
-import { createHttpCtLogApi, type FetchLike } from '../integrations/ct-log-api/http.ts';
+import type { FetchLike } from '../integrations/ct-log-api/http.ts';
+import { createLiveCertificatePorts, resolveEnvBaseUrl } from '../runtime/ports.ts';
 
 export type LibraryEnv = Readonly<Record<string, string | undefined>>;
 
@@ -9,20 +10,11 @@ export type LibraryRuntimeOptions = {
   readonly env?: LibraryEnv;
 };
 
-const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-const defaultRandom = (): number => Math.random();
-
 /** Resolve library Base URL: explicit baseUrl > non-blank env.CRT_BASE_URL > default https://crt.sh/ (D8, D40). */
 export const resolveLibraryBaseUrl = (
   explicitBaseUrl: string | undefined,
   env: LibraryEnv = process.env,
-): string | undefined => {
-  if (explicitBaseUrl !== undefined) return explicitBaseUrl;
-  const rawEnv = env.CRT_BASE_URL;
-  if (rawEnv === undefined) return undefined;
-  const trimmed = rawEnv.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
-};
+): string | undefined => resolveEnvBaseUrl(explicitBaseUrl, env);
 
 /** Resolve merged Base URL: per-call baseUrl > client default baseUrl > non-blank env.CRT_BASE_URL > default (D40, D44). */
 export const resolveMergedLibraryBaseUrl = (
@@ -39,25 +31,14 @@ export const resolveMergedLibraryBaseUrl = (
 /** Resolve CertificatePorts for library calls: explicit ports > custom fetch > live HTTP defaults (D38, D44). */
 export const resolveLibraryPorts = (options?: LibraryRuntimeOptions): CertificatePorts => {
   if (options?.ports !== undefined) return options.ports;
-  return {
-    ctLogApi: createHttpCtLogApi(options?.fetch),
-    sleep: defaultSleep,
-    random: defaultRandom,
-  };
+  return createLiveCertificatePorts(options?.fetch);
 };
 
 /** Resolve merged transport ports: per-call ports > per-call fetch > client ports > client fetch > live HTTP defaults (D44). */
 export const resolveMergedLibraryPorts = (
   callOptions?: LibraryRuntimeOptions,
   clientDefaults?: LibraryRuntimeOptions,
-): CertificatePorts => {
-  if (callOptions?.ports !== undefined) return callOptions.ports;
-  if (callOptions?.fetch !== undefined) {
-    return {
-      ctLogApi: createHttpCtLogApi(callOptions.fetch),
-      sleep: defaultSleep,
-      random: defaultRandom,
-    };
-  }
-  return resolveLibraryPorts(clientDefaults);
-};
+): CertificatePorts =>
+  callOptions?.ports !== undefined || callOptions?.fetch !== undefined
+    ? resolveLibraryPorts(callOptions)
+    : resolveLibraryPorts(clientDefaults);

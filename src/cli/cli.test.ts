@@ -169,22 +169,26 @@ describe('resolveBaseUrlInput (CI-2, D8)', () => {
       'https://global.example',
     );
     expect(resolveBaseUrlInput(undefined, undefined, 'https://env.example')).toBe('https://env.example');
+    expect(resolveBaseUrlInput(undefined, undefined, '  https://env.example \t')).toBe('https://env.example');
     expect(resolveBaseUrlInput(undefined, undefined, '   \t  ')).toBeUndefined();
     expect(resolveBaseUrlInput(undefined, undefined, '')).toBeUndefined();
     expect(resolveBaseUrlInput(undefined, undefined, undefined)).toBeUndefined();
   });
 
-  it('property (D8): strictly enforces subcommand > global > non-blank env > undefined precedence', async () => {
+  it('property (D8): strictly enforces subcommand > global > trimmed non-blank env > undefined precedence', async () => {
     const whitespaceArb = fc
       .array(fc.constantFrom(' ', '\t', '\n', '\r'), { minLength: 0, maxLength: 8 })
       .map((chars) => chars.join(''));
     const nonBlankUrlArb = fc.constantFrom('https://a.example', 'https://b.example/ct', 'http://127.0.0.1:8080');
+    const paddedEnvUrlArb = fc
+      .tuple(whitespaceArb, nonBlankUrlArb, whitespaceArb)
+      .map(([lead, url, trail]) => `${lead}${url}${trail}`);
 
     await fc.assert(
       fc.property(
         fc.option(nonBlankUrlArb, { nil: undefined }),
         fc.option(nonBlankUrlArb, { nil: undefined }),
-        fc.oneof(fc.constant(undefined), whitespaceArb, nonBlankUrlArb),
+        fc.oneof(fc.constant(undefined), whitespaceArb, paddedEnvUrlArb),
         (sub, globalUrl, envUrl) => {
           const resolved = resolveBaseUrlInput(sub, globalUrl, envUrl);
           if (sub !== undefined) {
@@ -192,7 +196,7 @@ describe('resolveBaseUrlInput (CI-2, D8)', () => {
           } else if (globalUrl !== undefined) {
             expect(resolved).toBe(globalUrl);
           } else if (envUrl !== undefined && envUrl.trim().length > 0) {
-            expect(resolved).toBe(envUrl);
+            expect(resolved).toBe(envUrl.trim());
           } else {
             expect(resolved).toBeUndefined();
           }

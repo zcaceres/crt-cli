@@ -1,4 +1,17 @@
+import {
+  DEFAULT_MAX_RETRIES,
+  DEFAULT_RETRY_DELAY_MS,
+  MAX_ALLOWED_RETRIES,
+  MAX_ALLOWED_RETRY_DELAY_MS,
+} from '../certificates/nouns.ts';
+
 export type HelpTopic = 'search' | 'subdomains' | 'cert';
+
+const SHARED_NETWORK_HELP_LINES: readonly string[] = [
+  '  --base-url <url>      Custom CT Log API base URL (overrides CRT_BASE_URL)',
+  `  --retries <n>         Retry attempts on transient failures (default ${DEFAULT_MAX_RETRIES}, max ${MAX_ALLOWED_RETRIES})`,
+  `  --retry-delay <ms>    Base delay in ms between retries (default ${DEFAULT_RETRY_DELAY_MS}, max ${MAX_ALLOWED_RETRY_DELAY_MS})`,
+];
 
 const ROOT_HELP = [
   'Usage: crt [options] <command>',
@@ -27,9 +40,7 @@ const SEARCH_HELP = [
   '  -e, --exclude-expired Exclude expired certificates',
   '  -f, --format <format> Output format: json (default), table, csv, subdomains',
   '  -d, --dedupe          Deduplicate results by serial number',
-  '  --base-url <url>      Custom CT Log API base URL (overrides CRT_BASE_URL)',
-  '  --retries <n>         Retry attempts on transient failures (default 3, max 10)',
-  '  --retry-delay <ms>    Base delay in ms between retries (default 2000, max 60000)',
+  ...SHARED_NETWORK_HELP_LINES,
   '  -h, --help            Display help for command',
 ].join('\n');
 
@@ -40,9 +51,7 @@ const SUBDOMAINS_HELP = [
   '',
   'Options:',
   '  -e, --exclude-expired Exclude expired certificates',
-  '  --base-url <url>      Custom CT Log API base URL (overrides CRT_BASE_URL)',
-  '  --retries <n>         Retry attempts on transient failures (default 3, max 10)',
-  '  --retry-delay <ms>    Base delay in ms between retries (default 2000, max 60000)',
+  ...SHARED_NETWORK_HELP_LINES,
   '  -h, --help            Display help for command',
 ].join('\n');
 
@@ -53,9 +62,7 @@ const CERT_HELP = [
   '',
   'Options:',
   '  -f, --format <format> Output format: json (default), pem',
-  '  --base-url <url>      Custom CT Log API base URL (overrides CRT_BASE_URL)',
-  '  --retries <n>         Retry attempts on transient failures (default 3, max 10)',
-  '  --retry-delay <ms>    Base delay in ms between retries (default 2000, max 60000)',
+  ...SHARED_NETWORK_HELP_LINES,
   '  -h, --help            Display help for command',
 ].join('\n');
 

@@ -1,6 +1,6 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { evaluateMcpCliImmediate, parseMcpCliArgs } from '../../src/mcp/config.ts';
+import { resolveMcpCliAction } from '../../src/mcp/config.ts';
 import { handleStreamableHttpRequest } from '../../src/mcp/http.ts';
 import { createServer } from '../../src/mcp/server.ts';
 import type { McpRuntime } from '../../src/mcp/tools.ts';
@@ -76,23 +76,21 @@ export const mcp: Command = {
   run: async (args, world) => {
     const subcommand = args[0];
     if (subcommand === 'cli') {
-      const env = Object.fromEntries(world.env.entries());
-      const immediate = evaluateMcpCliImmediate(args.slice(1), env);
-      if (immediate !== undefined) {
-        return ok([
-          `exit ${immediate.exitCode}`,
-          ...prefixLines('out', immediate.stdout),
-          ...prefixLines('err', immediate.stderr),
-        ]);
+      const action = resolveMcpCliAction(args.slice(1), Object.fromEntries(world.env.entries()));
+      switch (action.kind) {
+        case 'exit':
+          return ok([
+            `exit ${action.exitCode}`,
+            ...prefixLines('out', action.stdout),
+            ...prefixLines('err', action.stderr),
+          ]);
+        case 'http':
+          return ok([`transport=http host=${action.host} port=${action.port}`]);
+        case 'stdio':
+          return ok(['transport=stdio']);
+        default:
+          return action satisfies never;
       }
-      const parsed = parseMcpCliArgs(args.slice(1), env);
-      if (!parsed.ok) {
-        return ok([`exit 1`, `err: Error [${parsed.error.code}]: ${parsed.error.message}`]);
-      }
-      if (parsed.value.kind === 'http') {
-        return ok([`transport=http host=${parsed.value.host} port=${parsed.value.port}`]);
-      }
-      return ok(['transport=stdio']);
     }
 
     if (subcommand === 'http') {
