@@ -2,19 +2,11 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { REQUIRED_DIST_OUTPUTS } from './packaging/index.ts';
 
 const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const distDir = resolve(repoRoot, 'dist');
 const tscScript = resolve(repoRoot, 'node_modules', 'typescript', 'bin', 'tsc');
-
-const REQUIRED_OUTPUTS = [
-  'dist/index.js',
-  'dist/mcp.js',
-  'dist/lib.js',
-  'dist/lib.d.ts',
-  'dist/mcp/index.js',
-  'dist/mcp/index.d.ts',
-] as const;
 
 const EXECUTABLE_BINS = ['dist/index.js', 'dist/mcp.js'] as const;
 
@@ -49,7 +41,7 @@ execFileSync(process.execPath, [tscScript, '-p', resolve(repoRoot, 'tsconfig.bui
 
 const rewritten = rewriteDeclarationSpecifiers(distDir);
 
-for (const relativePath of REQUIRED_OUTPUTS) {
+for (const relativePath of REQUIRED_DIST_OUTPUTS) {
   const fullPath = resolve(repoRoot, relativePath);
   if (!existsSync(fullPath)) {
     throw new Error(`Expected compiled output was not produced: ${relativePath}`);
@@ -60,4 +52,6 @@ for (const relativeBin of EXECUTABLE_BINS) {
   chmodSync(resolve(repoRoot, relativeBin), 0o755);
 }
 
-console.log(`Built dist/ (${REQUIRED_OUTPUTS.length} verified entrypoints, ${rewritten} declaration files rewritten)`);
+console.log(
+  `Built dist/ (${REQUIRED_DIST_OUTPUTS.length} verified entrypoints, ${rewritten} declaration files rewritten)`,
+);

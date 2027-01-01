@@ -1,3 +1,5 @@
+export { formatChecksums, parseChecksums, verifyChecksums } from './checksums.ts';
+export { validateDockerfile } from './dockerfile.ts';
 export type {
   ChecksumEntry,
   PackageManifestInput,
@@ -12,12 +14,9 @@ export type {
 } from './nouns.ts';
 export {
   evaluateReleaseGate,
-  formatChecksums,
-  parseChecksums,
+  REQUIRED_DIST_OUTPUTS,
   REQUIRED_TARBALL_ENTRIES,
-  validateCiWorkflow,
-  validateDockerfile,
   validatePackageManifest,
   validateTarballEntries,
-  verifyChecksums,
-} from './validation.ts';
+} from './release.ts';
+export { validateCiWorkflow } from './workflow.ts';
