@@ -1,0 +1,155 @@
+# MS-1, D1, D31, D37: tools/list advertises all three strict annotated tools including lookup_cert
+> mcp tools
+find_subdomains | Find Subdomains | annotations=readOnly:true,destructive:false,idempotent:true,openWorld:true | strict=true | hasOutputSchema=true
+lookup_cert | Lookup Certificate | annotations=readOnly:true,destructive:false,idempotent:true,openWorld:true | strict=true | hasOutputSchema=true
+search_certificates | Search Certificates | annotations=readOnly:true,destructive:false,idempotent:true,openWorld:true | strict=true | hasOutputSchema=true
+
+# MS-6, D2, D3, D4, D12, D20, D21, D23, D31, D32, D36, I3: lookup_cert accepts string or integer ID and returns JSON envelope or raw normalized PEM alongside structured output
+> mcp call lookup_cert {"id":"  9876543210 "}
+isError=false
+text: {
+text:   "id": 9876543210,
+text:   "url": "https://crt.sh/?id=9876543210",
+text:   "pem": "-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\n-----END CERTIFICATE-----"
+text: }
+structured: {
+structured:   "id": 9876543210,
+structured:   "url": "https://crt.sh/?id=9876543210",
+structured:   "pem": "-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\n-----END CERTIFICATE-----"
+structured: }
+> mcp call lookup_cert {"id":9876543211,"format":"pem"}
+isError=false
+text: -----BEGIN CERTIFICATE-----
+text: MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
+text: AQAB
+text: -----END CERTIFICATE-----
+structured: {
+structured:   "id": 9876543211,
+structured:   "url": "https://crt.sh/?id=9876543211",
+structured:   "pem": "-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\nAQAB\n-----END CERTIFICATE-----"
+structured: }
+> ct-log requests
+https://crt.sh/?d=9876543210
+https://crt.sh/?d=9876543211
+
+# MS-5, MS-6, D2, D8, D16, D21, D25, D32, D37, I2: lookup_cert respects baseUrl > non-blank CRT_BASE_URL > default and sets envelope url accordingly
+> reset
+the world is back to its fixtures
+> env set CRT_BASE_URL https://env.example/ct
+env CRT_BASE_URL set
+> mcp call lookup_cert {"id":9876543210,"format":"pem"}
+isError=false
+text: -----BEGIN CERTIFICATE-----
+text: MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
+text: -----END CERTIFICATE-----
+structured: {
+structured:   "id": 9876543210,
+structured:   "url": "https://env.example/ct?id=9876543210",
+structured:   "pem": "-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\n-----END CERTIFICATE-----"
+structured: }
+> mcp call lookup_cert {"id":9876543210,"baseUrl":"https://tool.example/ct","format":"pem"}
+isError=false
+text: -----BEGIN CERTIFICATE-----
+text: MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
+text: -----END CERTIFICATE-----
+structured: {
+structured:   "id": 9876543210,
+structured:   "url": "https://tool.example/ct?id=9876543210",
+structured:   "pem": "-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\n-----END CERTIFICATE-----"
+structured: }
+> env set-blank CRT_BASE_URL
+env CRT_BASE_URL set to blank
+> mcp call lookup_cert {"id":9876543210,"format":"pem"}
+isError=false
+text: -----BEGIN CERTIFICATE-----
+text: MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
+text: -----END CERTIFICATE-----
+structured: {
+structured:   "id": 9876543210,
+structured:   "url": "https://crt.sh/?id=9876543210",
+structured:   "pem": "-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\n-----END CERTIFICATE-----"
+structured: }
+> ct-log requests
+https://env.example/ct?d=9876543210
+https://tool.example/ct?d=9876543210
+https://crt.sh/?d=9876543210
+
+# MS-8, D6, D7, D8, D16, D20, D32, D34, I1, I2: lookup_cert validation refusals return isError=true without structuredContent and without calling CT Log API
+> reset
+the world is back to its fixtures
+> mcp call lookup_cert {"id":"0"}
+isError=true
+text: Error [INVALID_CERT_ID]: Invalid certificate ID: 0
+structured: none
+> mcp call lookup_cert {"id":-5}
+isError=true
+text: Error [INVALID_CERT_ID]: Invalid certificate ID: -5
+structured: none
+> mcp call lookup_cert {"id":"0123"}
+isError=true
+text: Error [INVALID_CERT_ID]: Invalid certificate ID: 0123
+structured: none
+> mcp call lookup_cert {"id":"abc"}
+isError=true
+text: Error [INVALID_CERT_ID]: Invalid certificate ID: abc
+structured: none
+> mcp call lookup_cert {"id":9876543210,"baseUrl":"http://crt.sh"}
+isError=true
+text: Error [INVALID_BASE_URL]: Base URL must use https:// (http:// is allowed only for localhost or 127.0.0.1)
+structured: none
+> mcp call lookup_cert {"id":9876543210,"maxRetries":11}
+isError=true
+text: Error [INVALID_ARG]: maxRetries must be an integer between 0 and 10
+structured: none
+> ct-log requests
+no requests
+
+# MS-10, D7, D11, D22, D23, D34, I3: lookup_cert retries transient failures and fails immediately on NOT_FOUND and PARSE_ERROR
+> reset
+the world is back to its fixtures
+> ct-log fail-next http 502 1
+ct-log will fail the next 1 request with HTTP 502
+> mcp call lookup_cert {"id":9876543210,"format":"pem","maxRetries":1,"retryDelayMs":1000}
+isError=false
+text: -----BEGIN CERTIFICATE-----
+text: MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
+text: -----END CERTIFICATE-----
+structured: {
+structured:   "id": 9876543210,
+structured:   "url": "https://crt.sh/?id=9876543210",
+structured:   "pem": "-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\n-----END CERTIFICATE-----"
+structured: }
+> clock
+2026-01-05T09:00:00.750Z
+> ct-log fail-next http 404 1
+ct-log will fail the next 1 request with HTTP 404
+> mcp call lookup_cert {"id":9876543210}
+isError=true
+text: Error [NOT_FOUND]: Certificate not found
+structured: none
+> ct-log cert-raw-body 9876543210 not-a-pem-document
+ct-log will return a raw certificate body for 9876543210
+> mcp call lookup_cert {"id":9876543210}
+isError=true
+text: Error [PARSE_ERROR]: Invalid PEM certificate response from CT Log API
+structured: none
+
+# MS-7, D1, D10, D30: crt-mcp CLI help, version, and unknown flag handling
+> mcp cli --help
+exit 0
+out: Usage: crt-mcp [options]
+out:
+out: Model Context Protocol server for crt.sh Certificate Transparency log search
+out:
+out: Options:
+out:   --http                Start stateless Streamable HTTP transport instead of stdio
+out:   --host <host>         Host interface for Streamable HTTP (default: 127.0.0.1, env: HOST)
+out:   --port <port>         Port for Streamable HTTP (default: 3000, env: PORT)
+out:   -V, --version         Print MCP server version
+out:   -h, --help            Display help for command
+> mcp cli --version
+exit 0
+out: 0.0.0
+> mcp cli --bogus
+exit 1
+err: Error [UNKNOWN_FLAG]: Unknown flag: --bogus

@@ -1,0 +1,78 @@
+# MS-11, D30, D35: crt-mcp CLI flags and environment variable precedence for Streamable HTTP transport
+> mcp cli
+transport=stdio
+> mcp cli --http
+transport=http host=127.0.0.1 port=3000
+> env set MCP_TRANSPORT http
+env MCP_TRANSPORT set
+> env set HOST localhost
+env HOST set
+> env set PORT 4123
+env PORT set
+> mcp cli
+transport=http host=localhost port=4123
+> mcp cli --host 127.0.0.1 --port 8080
+transport=http host=127.0.0.1 port=8080
+> mcp cli --port -0
+exit 1
+err: Error [INVALID_ARG]: Port must be an integer between 0 and 65535
+> mcp cli --port 65536
+exit 1
+err: Error [INVALID_ARG]: Port must be an integer between 0 and 65535
+> mcp cli --host
+exit 1
+err: Error [MISSING_VALUE]: --host requires a value
+> env set MCP_TRANSPORT websocket
+env MCP_TRANSPORT set
+> mcp cli
+exit 1
+err: Error [INVALID_ARG]: MCP_TRANSPORT must be "stdio" or "http"
+
+# MS-11, D5, D35: GET /health returns 200 OK, unsupported methods return 405, and unknown paths return 404
+> reset
+the world is back to its fixtures
+> mcp http GET /health --host 127.0.0.1:3000
+status=200
+body: {"status":"ok","name":"crt-cli","version":"0.0.0"}
+> mcp http POST /health --host 127.0.0.1:3000
+status=405
+body: {"error":"Method Not Allowed"}
+> mcp http GET /mcp --host 127.0.0.1:3000
+status=405
+body: {"error":"Method Not Allowed"}
+> mcp http DELETE /mcp --host 127.0.0.1:3000
+status=405
+body: {"error":"Method Not Allowed"}
+> mcp http GET /unknown --host 127.0.0.1:3000
+status=404
+body: {"error":"Not Found"}
+
+# MS-11, D5, D30, D31, D35, D37: stateless POST /mcp serves initialize and tools/call without session state
+> reset
+the world is back to its fixtures
+> mcp http POST /mcp --host 127.0.0.1:3000 --body {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"http-agent","version":"1.0.0"}}}
+status=200
+jsonrpc: serverInfo=crt-cli
+> mcp http POST /mcp --host localhost:3000 --origin http://localhost:5173 --body {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"find_subdomains","arguments":{"domain":"example.com","excludeExpired":true}}}
+status=200
+jsonrpc: isError=false text=*.example.com\nexample.com\nmail.example.com
+> ct-log requests
+https://crt.sh/?q=%25.example.com&output=json&exclude=expired
+
+# MS-12, D35: loopback server rejects untrusted Host and Origin headers with 403 before invoking MCP handling
+> reset
+the world is back to its fixtures
+> mcp http POST /mcp --host evil.example:3000 --body {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"find_subdomains","arguments":{"domain":"example.com"}}}
+status=403
+body: {"error":"Forbidden: untrusted Host header"}
+> mcp http POST /mcp --host localhost.evil.example --body {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"find_subdomains","arguments":{"domain":"example.com"}}}
+status=403
+body: {"error":"Forbidden: untrusted Host header"}
+> mcp http POST /mcp --host 127.0.0.1:3000 --origin https://evil.example --body {"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"find_subdomains","arguments":{"domain":"example.com"}}}
+status=403
+body: {"error":"Forbidden: untrusted Origin header"}
+> mcp http GET /health --host evil.example
+status=403
+body: {"error":"Forbidden: untrusted Host header"}
+> ct-log requests
+no requests

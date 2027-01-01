@@ -1,0 +1,307 @@
+# MS-1, D1, D31, D37: MCP server reports crt-cli identity and strict annotated tool metadata
+> mcp info
+server=crt-cli
+> mcp tools search_certificates
+search_certificates | Search Certificates | annotations=readOnly:true,destructive:false,idempotent:true,openWorld:true | strict=true | hasOutputSchema=true
+> mcp tools find_subdomains
+find_subdomains | Find Subdomains | annotations=readOnly:true,destructive:false,idempotent:true,openWorld:true | strict=true | hasOutputSchema=true
+
+# MS-2, D2, D6, D12, D15, D31, D36: single-domain search_certificates returns JSON text and flat structured output
+> mcp call search_certificates {"domain":"EXAMPLE.COM","excludeExpired":true}
+isError=false
+text: [
+text:   {
+text:     "issuer_ca_id": 183267,
+text:     "issuer_name": "C=US, O=Amazon, OU=Server CA 1B, CN=Amazon RSA 2048 M02",
+text:     "common_name": "example.com",
+text:     "name_value": "example.com",
+text:     "id": 9876543211,
+text:     "entry_timestamp": "2025-11-01T14:22:33.456",
+text:     "not_before": "2025-11-01T00:00:00",
+text:     "not_after": "2026-06-30T23:59:59",
+text:     "serial_number": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+text:     "result_count": 1
+text:   }
+text: ]
+structured: {
+structured:   "mode": "single",
+structured:   "count": 1,
+structured:   "entries": [
+structured:     {
+structured:       "issuer_ca_id": 183267,
+structured:       "issuer_name": "C=US, O=Amazon, OU=Server CA 1B, CN=Amazon RSA 2048 M02",
+structured:       "common_name": "example.com",
+structured:       "name_value": "example.com",
+structured:       "id": 9876543211,
+structured:       "entry_timestamp": "2025-11-01T14:22:33.456",
+structured:       "not_before": "2025-11-01T00:00:00",
+structured:       "not_after": "2026-06-30T23:59:59",
+structured:       "serial_number": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+structured:       "result_count": 1
+structured:     }
+structured:   ]
+structured: }
+> ct-log requests
+https://crt.sh/?q=example.com&output=json&exclude=expired
+
+# MS-2, D12, D26, D29, D31, D36, I5: dedupe, empty responses, alternative formats, and omitted entry_timestamp normalization
+> reset
+the world is back to its fixtures
+> mcp call search_certificates {"domain":"dupes.example","dedupe":true,"format":"subdomains"}
+isError=false
+text: first.dupes.example
+text: second.dupes.example
+structured: {
+structured:   "mode": "single",
+structured:   "count": 2,
+structured:   "entries": [
+structured:     {
+structured:       "issuer_ca_id": 16418,
+structured:       "issuer_name": "C=US, O=Let's Encrypt, CN=R3",
+structured:       "common_name": "first.dupes.example",
+structured:       "name_value": "first.dupes.example",
+structured:       "id": 7001,
+structured:       "entry_timestamp": "2025-06-01T00:00:00.000",
+structured:       "not_before": "2025-06-01T00:00:00",
+structured:       "not_after": "2026-06-01T00:00:00",
+structured:       "serial_number": "aaaa1111",
+structured:       "result_count": 1
+structured:     },
+structured:     {
+structured:       "issuer_ca_id": 16418,
+structured:       "issuer_name": "C=US, O=Let's Encrypt, CN=R3",
+structured:       "common_name": "second.dupes.example",
+structured:       "name_value": "second.dupes.example",
+structured:       "id": 7002,
+structured:       "entry_timestamp": "2025-07-01T00:00:00.000",
+structured:       "not_before": "2025-07-01T00:00:00",
+structured:       "not_after": "2026-07-01T00:00:00",
+structured:       "serial_number": "bbbb2222",
+structured:       "result_count": 1
+structured:     }
+structured:   ]
+structured: }
+> mcp call search_certificates {"domain":"no-certs.example","format":"table"}
+isError=false
+text: No results found.
+structured: {
+structured:   "mode": "single",
+structured:   "count": 0,
+structured:   "entries": []
+structured: }
+> ct-log raw-body omitted-ts.example [{"issuer_ca_id":409703,"issuer_name":"C=NL, O=eMudhra BV","common_name":"omitted-ts.example","name_value":"omitted-ts.example","id":30003111654,"not_before":"2026-10-20T21:19:03","not_after":"2027-08-01T21:19:03","serial_number":"298e86054c63f655","result_count":2}]
+ct-log will return a raw body for omitted-ts.example
+> mcp call search_certificates {"domain":"omitted-ts.example","format":"csv"}
+isError=false
+text: issuer_ca_id,issuer_name,common_name,name_value,id,entry_timestamp,not_before,not_after,serial_number,result_count
+text: 409703,"C=NL, O=eMudhra BV",omitted-ts.example,omitted-ts.example,30003111654,,2026-10-20T21:19:03,2027-08-01T21:19:03,298e86054c63f655,2
+structured: {
+structured:   "mode": "single",
+structured:   "count": 1,
+structured:   "entries": [
+structured:     {
+structured:       "issuer_ca_id": 409703,
+structured:       "issuer_name": "C=NL, O=eMudhra BV",
+structured:       "common_name": "omitted-ts.example",
+structured:       "name_value": "omitted-ts.example",
+structured:       "id": 30003111654,
+structured:       "entry_timestamp": null,
+structured:       "not_before": "2026-10-20T21:19:03",
+structured:       "not_after": "2027-08-01T21:19:03",
+structured:       "serial_number": "298e86054c63f655",
+structured:       "result_count": 2
+structured:     }
+structured:   ]
+structured: }
+
+# MS-3, D7, D12, D15, D31, D36: multi-domain search_certificates deduplicates Domains, paces by 1500ms, and returns flat domainResults
+> reset
+the world is back to its fixtures
+> mcp call search_certificates {"domains":["EXAMPLE.COM","no-certs.example","example.com"],"excludeExpired":true,"format":"subdomains"}
+isError=false
+text: === example.com ===
+text: example.com
+text:
+text: === no-certs.example ===
+text: No subdomains found.
+structured: {
+structured:   "mode": "multi",
+structured:   "count": 1,
+structured:   "domainResults": [
+structured:     {
+structured:       "domain": "example.com",
+structured:       "entries": [
+structured:         {
+structured:           "issuer_ca_id": 183267,
+structured:           "issuer_name": "C=US, O=Amazon, OU=Server CA 1B, CN=Amazon RSA 2048 M02",
+structured:           "common_name": "example.com",
+structured:           "name_value": "example.com",
+structured:           "id": 9876543211,
+structured:           "entry_timestamp": "2025-11-01T14:22:33.456",
+structured:           "not_before": "2025-11-01T00:00:00",
+structured:           "not_after": "2026-06-30T23:59:59",
+structured:           "serial_number": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+structured:           "result_count": 1
+structured:         }
+structured:       ]
+structured:     },
+structured:     {
+structured:       "domain": "no-certs.example",
+structured:       "entries": []
+structured:     }
+structured:   ]
+structured: }
+> clock
+2026-01-05T09:00:01.500Z
+> ct-log requests
+https://crt.sh/?q=example.com&output=json&exclude=expired
+https://crt.sh/?q=no-certs.example&output=json&exclude=expired
+
+# MS-4, D6, D12, D18, D26, D31, D36, I4: find_subdomains returns sorted unique lowercase Subdomains and structured output
+> reset
+the world is back to its fixtures
+> mcp call find_subdomains {"domain":"EXAMPLE.COM","excludeExpired":true}
+isError=false
+text: *.example.com
+text: example.com
+text: mail.example.com
+structured: {
+structured:   "domain": "example.com",
+structured:   "count": 3,
+structured:   "subdomains": [
+structured:     "*.example.com",
+structured:     "example.com",
+structured:     "mail.example.com"
+structured:   ]
+structured: }
+> mcp call find_subdomains {"domain":"no-certs.example"}
+isError=false
+text: No subdomains found.
+structured: {
+structured:   "domain": "no-certs.example",
+structured:   "count": 0,
+structured:   "subdomains": []
+structured: }
+> ct-log requests
+https://crt.sh/?q=%25.example.com&output=json&exclude=expired
+https://crt.sh/?q=%25.no-certs.example&output=json
+
+# MS-5, D2, D8, D16, D25, D37, I2: Base URL precedence (tool baseUrl > non-blank CRT_BASE_URL > default)
+> reset
+the world is back to its fixtures
+> env set CRT_BASE_URL https://env.example/ct
+env CRT_BASE_URL set
+> mcp call find_subdomains {"domain":"no-certs.example"}
+isError=false
+text: No subdomains found.
+structured: {
+structured:   "domain": "no-certs.example",
+structured:   "count": 0,
+structured:   "subdomains": []
+structured: }
+> mcp call find_subdomains {"domain":"no-certs.example","baseUrl":"https://tool.example/ct"}
+isError=false
+text: No subdomains found.
+structured: {
+structured:   "domain": "no-certs.example",
+structured:   "count": 0,
+structured:   "subdomains": []
+structured: }
+> env set-blank CRT_BASE_URL
+env CRT_BASE_URL set to blank
+> mcp call find_subdomains {"domain":"no-certs.example"}
+isError=false
+text: No subdomains found.
+structured: {
+structured:   "domain": "no-certs.example",
+structured:   "count": 0,
+structured:   "subdomains": []
+structured: }
+> ct-log requests
+https://env.example/ct?q=%25.no-certs.example&output=json
+https://tool.example/ct?q=%25.no-certs.example&output=json
+https://crt.sh/?q=%25.no-certs.example&output=json
+
+# MS-8, D6, D7, D8, D16, D19, D33, D34, I1, I2: validation refusals return isError=true without structuredContent and without calling CT Log API
+> reset
+the world is back to its fixtures
+> mcp call search_certificates {}
+isError=true
+text: Error [MISSING_ARG]: Either "domain" or "domains" is required
+structured: none
+> mcp call search_certificates {"domains":[]}
+isError=true
+text: Error [MISSING_ARG]: "domains" must contain at least one domain
+structured: none
+> mcp call search_certificates {"domain":"example.com","domains":["example.org"]}
+isError=true
+text: Error [INVALID_ARG]: Provide either "domain" or "domains", not both
+structured: none
+> mcp call search_certificates {"domain":"localhost"}
+isError=true
+text: Error [INVALID_DOMAIN]: Invalid domain: localhost (must contain at least one dot)
+structured: none
+> mcp call find_subdomains {"domain":"localhost"}
+isError=true
+text: Error [INVALID_DOMAIN]: Invalid domain: localhost (must contain at least one dot)
+structured: none
+> mcp call search_certificates {"domain":"example.com","baseUrl":"http://crt.sh"}
+isError=true
+text: Error [INVALID_BASE_URL]: Base URL must use https:// (http:// is allowed only for localhost or 127.0.0.1)
+structured: none
+> mcp call find_subdomains {"domain":"example.com","maxRetries":11}
+isError=true
+text: Error [INVALID_ARG]: maxRetries must be an integer between 0 and 10
+structured: none
+> mcp call search_certificates {"domain":"example.com","retryDelayMs":60001}
+isError=true
+text: Error [INVALID_ARG]: retryDelayMs must be an integer between 0 and 60000
+structured: none
+> ct-log requests
+no requests
+
+# MS-9, D7, D14, D33, D34, I1: multi-domain partial failure isolates invalid and failing Domains, returns grouped text, sets isError=true, and omits structuredContent
+> reset
+the world is back to its fixtures
+> mcp call search_certificates {"domains":["example.com","localhost"],"excludeExpired":true,"format":"subdomains"}
+isError=true
+text: === example.com ===
+text: example.com
+text:
+text: === localhost ===
+text: Error [INVALID_DOMAIN]: Invalid domain: localhost (must contain at least one dot)
+structured: none
+> ct-log requests
+https://crt.sh/?q=example.com&output=json&exclude=expired
+> ct-log fail-next http 503 1
+ct-log will fail the next 1 request with HTTP 503
+> mcp call search_certificates {"domains":["example.com","no-certs.example"],"maxRetries":0,"format":"table"}
+isError=true
+text: === no-certs.example ===
+text: No results found.
+text:
+text: === example.com ===
+text: Error [SERVER_ERROR]: CT Log API returned HTTP 503 (upstream overloaded or rate-limited; retry shortly)
+structured: none
+
+# MS-10, D7, D34: transient failure retries and recovers; terminal upstream failure returns isError=true without structuredContent
+> reset
+the world is back to its fixtures
+> ct-log fail-next http 502 1
+ct-log will fail the next 1 request with HTTP 502
+> mcp call find_subdomains {"domain":"no-certs.example","maxRetries":1,"retryDelayMs":1000}
+isError=false
+text: No subdomains found.
+structured: {
+structured:   "domain": "no-certs.example",
+structured:   "count": 0,
+structured:   "subdomains": []
+structured: }
+> clock
+2026-01-05T09:00:00.750Z
+> ct-log fail-next http 503 1
+ct-log will fail the next 1 request with HTTP 503
+> mcp call search_certificates {"domain":"example.com","maxRetries":0}
+isError=true
+text: Error [SERVER_ERROR]: CT Log API returned HTTP 503 (upstream overloaded or rate-limited; retry shortly)
+structured: none
