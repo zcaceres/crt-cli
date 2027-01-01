@@ -57,7 +57,7 @@ const getEntryFormatter = (format: SearchFormat): ((entries: readonly Certificat
   }
 };
 
-/** Execute a `crt` CLI invocation against injected ports and environment, returning stdout, stderr, and exitCode (D1, D8, D12, D13, D24, D25, D27, D28). */
+/** Execute a `crt` CLI invocation against injected ports and environment, returning stdout, stderr, and exitCode (D1, D8, D12, D13, D14, D27, D28). */
 export const runCli = async (rawArgs: readonly string[], runtime: CliRuntime): Promise<CliResult> => {
   const parsed = parseCliArgs(rawArgs);
   if (!parsed.ok) {

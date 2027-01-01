@@ -9,10 +9,7 @@ Slice specs are managed according to the project's **Work-tracking backend** sec
 
 External designs, flows, tickets, and documents referenced during this journey's design session.
 
-- [Legacy CLI entrypoint](../../../legacy/src/index.ts): archived `crt` command structure, flags, `--describe` schema, help/version, and error codes.
-- [Legacy output formatters](../../../legacy/src/format.ts): archived `json`, `table`, RFC 4180 `csv`, `subdomains`, multi-domain, and error formatters.
-- [Legacy CLI tests](../../../legacy/test/cli.test.ts) and [formatter tests](../../../legacy/test/format.test.ts): archived CLI behavior, edge cases, and formatter expectations.
-- [Legacy package manifest](../../../legacy/package.json): archived `bin.crt` entrypoint configuration.
+- [RFC 4180](https://datatracker.ietf.org/doc/html/rfc4180): CSV quoting and CRLF record formatting standard.
 
 ## Shape
 

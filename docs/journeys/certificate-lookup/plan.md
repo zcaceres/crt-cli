@@ -9,9 +9,7 @@ Slice specs are managed according to the project's **Work-tracking backend** sec
 
 External designs, flows, tickets, and documents referenced during this journey's design session.
 
-- [Legacy API implementation](../../../legacy/src/api.ts): archived `validateCertId` validation and retry/backoff pattern.
-- [Legacy CLI](../../../legacy/src/index.ts): archived `crt cert <id>` placeholder command and URL format.
-- [Legacy MCP server](../../../legacy/src/mcp.ts): archived `lookup_cert` placeholder tool.
+- [crt.sh](https://crt.sh/): primary Certificate Transparency log PEM download (`?d=<id>`) and detail page (`?id=<id>`) service.
 
 ## Shape
 
@@ -61,4 +59,4 @@ in progress and a scenario in `scenarios/certificate-lookup/`.
 ## Deferred
 
 None for this journey. CLI output formatting (`json`/`pem`), live HTTP `fetch`, MCP `lookup_cert`, library exports,
-and release packaging are covered by the remaining `*(planned)*` journeys in `REQUIREMENTS.md`.
+and release packaging are covered by `cli-interface`, `mcp-server`, `library-api`, and `release-packaging`.

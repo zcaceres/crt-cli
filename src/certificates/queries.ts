@@ -54,7 +54,7 @@ export const parseDomain = (raw: string): Result<Domain, SearchError> => {
   return ok(Domain(normalized));
 };
 
-/** Validate a custom CT Log API base URL (D2, D8, D16, I2). */
+/** Validate a custom CT Log API base URL (D2, D8, I2). */
 export const parseBaseUrl = (
   raw: string,
 ): Result<BaseUrl, { readonly code: 'INVALID_BASE_URL'; readonly message: string }> => {
@@ -238,7 +238,7 @@ export const parseCertificateId = (raw: string | number): Result<CertificateId, 
   return ok(CertificateId(value));
 };
 
-/** Build the human-readable certificate page URL on the configured Base URL (D2, D4, D21). */
+/** Build the human-readable certificate page URL on the configured Base URL (D2, D4). */
 export const buildCertificatePageUrl = (id: CertificateId, baseUrl?: BaseUrl): string => {
   const url = new URL(baseUrl ?? DEFAULT_BASE_URL);
   url.search = new URLSearchParams({ id: String(id) }).toString();
@@ -262,7 +262,7 @@ const isHtmlResponse = (normalized: string): boolean => {
   return HTML_RESPONSE_PATTERN.test(cursor);
 };
 
-/** Validate a single PEM certificate block and normalize line endings to trimmed LF (D11, D23, I3). */
+/** Validate a single PEM certificate block and normalize line endings to trimmed LF (D11, I3). */
 export const parseCertificatePem = (body: string): Result<string, LookupError> => {
   const normalized = body.replace(/\r\n?/g, '\n').trim();
   if (normalized.length === 0 || isHtmlResponse(normalized)) {

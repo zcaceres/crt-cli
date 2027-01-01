@@ -9,9 +9,6 @@ Slice specs are managed according to the project's **Work-tracking backend** sec
 
 External designs, flows, tickets, and documents referenced during this journey's design session.
 
-- [Legacy MCP server](../../../legacy/src/mcp.ts): archived MCP tools (`search_certificates`, `find_subdomains`, `lookup_cert`), `createServer`, and stdio startup.
-- [Legacy MCP tests](../../../legacy/test/mcp.test.ts): archived MCP tool discovery, formatting, error, and stdio tests.
-- [Legacy package manifest](../../../legacy/package.json) and [Legacy README](../../../legacy/README.md): archived `bin.crt-mcp` entrypoint and client configuration examples.
 - [zcaceres/gtasks-mcp](https://github.com/zcaceres/gtasks-mcp) and [zcaceres/markdownify-mcp](https://github.com/zcaceres/markdownify-mcp): modern cross-vendor MCP patterns (`registerTool`, strict flat schemas with `additionalProperties: false`, complete `ToolAnnotations`, hybrid `outputSchema` + `structuredContent` omitted on `isError: true`, and stateless Streamable HTTP with loopback DNS-rebinding checks).
 - [Model Context Protocol specification and TypeScript SDK docs](https://modelcontextprotocol.io/): current `registerTool`, `ToolAnnotations`, `outputSchema`/`structuredContent`, `isError`, and Streamable HTTP transport guidance.
 

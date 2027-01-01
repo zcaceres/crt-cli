@@ -1,5 +1,7 @@
 # crt-cli Requirements
 
+<!-- Next ids: D48 · U1 · I6 (earlier ids compacted; see git log --grep <id>) -->
+
 This document captures what is true across all of crt-cli: terminology, requirements, invariants (`I#`), decisions
 (`D#`), and open questions (`U#`). Numbering is shared across all journeys, so each new decision, question, or invariant
 takes the next available number regardless of which journey raised it. Everything here describes the current state of
@@ -20,9 +22,8 @@ Each journey's user-visible behavior lives in its acceptance criteria, which ref
 Links and pointers to the briefs, documents, designs, tickets, code, and people behind these requirements. Re-read any
 relevant source before making decisions on a topic it covers.
 
-- [Legacy README](legacy/README.md): overview of the previous `crt-cli` CLI, MCP server, and library surface.
-- [Legacy Changelog](legacy/CHANGELOG.md): history of shipped features and unreleased retry improvements through 2026-06.
-- [Legacy implementation](legacy/src/): archived TypeScript/Bun code (`api.ts`, `format.ts`, `index.ts`, `lib.ts`, `mcp.ts`, `schemas.ts`) and [CI workflow](legacy/.github/workflows/ci.yml).
+- [crt.sh](https://crt.sh/): primary Certificate Transparency log search (`?q=...&output=json`) and PEM download (`?d=<id>`) service.
+- [Model Context Protocol specification and TypeScript SDK docs](https://modelcontextprotocol.io/): MCP tool contracts, annotations, structured outputs, and Streamable HTTP transport specification.
 
 ## Terminology
 
@@ -44,12 +45,12 @@ nouns as *(derived)* and explain how they are calculated; derived nouns are neve
 ### Nouns
 
 - **Certificate Entry:** one Certificate Transparency log record returned by the CT Log API for a domain search, containing issuer details, common name, name values, certificate ID, timestamps, serial number, and result count.
-- **Certificate:** a certificate fetched by its Certificate ID from the CT Log API, represented as a structured envelope containing its Certificate ID, human-readable certificate detail URL, and validated PEM document (D3, D4, D21, D23).
+- **Certificate:** a certificate fetched by its Certificate ID from the CT Log API, represented as a structured envelope containing its Certificate ID, human-readable certificate detail URL, and validated PEM document (D3, D4, D11).
 - **Domain:** a validated domain name or wildcard pattern targeted by a certificate search or subdomain lookup (D6).
-- **Base URL:** a validated CT Log API endpoint URL defaulting to `https://crt.sh/` and allowing an optional path prefix, restricted to HTTPS or loopback HTTP without query parameters, fragments, or credentials (D2, D8, D16, I2).
-- **Certificate ID:** a validated positive safe integer identifying a specific certificate on the CT Log API (D6).
-- **Subdomain** *(derived)*: a single lowercase hostname extracted from the newline-separated `name_value` fields of fetched Certificate Entries (preserving wildcards), with `find subdomains` returning the sorted, deduplicated list of Subdomains (D12, I4).
-- **Deduplicated Entries** *(derived)*: a filtered list of Certificate Entries keeping only the first occurrence per `serial_number`; computed by `crt-cli`.
+- **Base URL:** a validated CT Log API endpoint URL defaulting to `https://crt.sh/` that targets `crt.sh` or a compatible mirror (D2, D8, I2).
+- **Certificate ID:** a validated positive safe integer identifying a specific certificate on the CT Log API (D6, D20).
+- **Subdomain** *(derived)*: a single lowercase hostname extracted from the name values of fetched Certificate Entries while preserving wildcards; `find subdomains` computes the sorted, deduplicated list of Subdomains (D12, I4).
+- **Deduplicated Entries** *(derived)*: a filtered list of Certificate Entries keeping only the first occurrence per serial number in original order; computed by `crt-cli` (D12, I5).
 - **Multi-Domain Result** *(derived)*: per-domain Certificate Entries and per-domain errors collected across a sequential batch search of multiple Domains; computed by `crt-cli`.
 
 ### Verbs
@@ -70,7 +71,7 @@ behavior rather than as a `D#`.
 | System | What we need from it | Source |
 |---|---|---|
 | Clock | the current time and wait timing for retries and multi-domain pacing | |
-| CT Log API (crt.sh) | JSON certificate search by domain query (with wildcard and exclude-expired options) and PEM certificate retrieval by certificate ID (`?d=<id>`), defaulting to `https://crt.sh/` with a configurable base URL for compatible mirrors | [Legacy implementation](legacy/src/api.ts), D2, D3 |
+| CT Log API (crt.sh) | JSON certificate search by domain query (with wildcard and exclude-expired options) and PEM certificate retrieval by certificate ID (`?d=<id>`), defaulting to `https://crt.sh/` with a configurable base URL for compatible mirrors | [crt.sh](https://crt.sh/), D2, D3 |
 
 ## Functional Requirements
 
@@ -83,20 +84,20 @@ behavior rather than as a `D#`.
 ### Certificate lookup
 
 - Callers can `lookup certificate` by a validated positive safe-integer Certificate ID (string or number, trimmed, with no leading zeros), failing with `INVALID_CERT_ID` before any network request when invalid, and fetching the certificate PEM from `?d=<id>` on the configured CT Log API (D2, D3, D6, D20).
-- `lookup certificate` requires a single well-formed `-----BEGIN CERTIFICATE-----` to `-----END CERTIFICATE-----` PEM block with non-empty valid base64 payload lines and no extra text, normalizes line endings to trimmed LF, and returns a structured `{ id, url, pem }` Certificate envelope whose `url` is `<baseUrl>?id=<id>`; HTTP `404` and empty or HTML HTTP 200 bodies return `NOT_FOUND`, and other non-PEM or malformed payloads return `PARSE_ERROR` (D4, D11, D21, D22, D23).
+- `lookup certificate` requires a single well-formed `-----BEGIN CERTIFICATE-----` to `-----END CERTIFICATE-----` PEM block with non-empty valid base64 payload lines and no extra text, normalizes line endings to trimmed LF, and returns a structured `{ id, url, pem }` Certificate envelope whose `url` is `<baseUrl>?id=<id>`; HTTP `404` and empty or HTML HTTP 200 bodies return `NOT_FOUND`, and other non-PEM or malformed payloads return `PARSE_ERROR` (D4, D11, D22).
 
 ### Validation, resilience, and base URL configuration
 
 - CLI, MCP server, and TypeScript library surfaces enforce the exact same Domain, Certificate ID, and base URL validation rules before issuing any network request (D6, D8).
 - All CT Log API requests enforce a 30-second per-attempt timeout and retry network errors and HTTP `429`, `502`, `503`, and `504` responses with equal-jitter exponential backoff (default 3 retries up to 10; default 2000 ms base delay up to 60000 ms); non-retryable HTTP errors fail immediately (D7).
-- All CT Log API requests default to `https://crt.sh/` and accept a custom base URL via `--base-url` (CLI), `baseUrl` (MCP and library), or `CRT_BASE_URL` (environment fallback), restricted to `https://` URLs plus `http://` on `localhost` and `127.0.0.1`, allowing an optional path prefix while rejecting query strings, fragments, and credentials (D2, D8, D16).
+- All CT Log API requests default to `https://crt.sh/` and accept a custom Base URL via `--base-url` (CLI, globally or per network command with subcommand overriding global), `baseUrl` (MCP and library), or `CRT_BASE_URL` (environment fallback treating empty or whitespace-only values as unset, with optional `env` map isolation in the library), restricted to `https://` URLs plus `http://` on `localhost` and `127.0.0.1`, allowing an optional path prefix while rejecting query strings, fragments, and credentials (D2, D8, D40).
 
 ### Interfaces, output formats, and error reporting
 
-- The `crt` CLI provides `search`, `subdomains`, `cert`, and `--describe` commands, supporting `json` (default), `table`, RFC 4180 CRLF `csv` (quoting `,`, `"`, `\n`, and `\r`), and `subdomains` output formats for search (preserving legacy empty-result text), and `json` (default) and `pem` output formats for certificate lookup (D1, D4, D12, D26, D27).
-- The `crt` CLI accepts `--base-url` globally or per network command (treating blank `CRT_BASE_URL` as unset), preserves legacy help/version/flags-only/`--` behavior, prints CLI and single-domain errors as JSON `{ error, code }` to `stderr` with exit 1, and prints multi-domain grouped results and per-domain errors (including `INVALID_DOMAIN`) to `stdout` with exit 1 whenever any domain failed (D8, D13, D14, D24, D25, D28).
-- The `crt-mcp` MCP server supports both stdio (default) and stateless Streamable HTTP transports (`--http` or `MCP_TRANSPORT=http`, defaulting to `127.0.0.1:3000` at `/mcp` with loopback `Host`/`Origin` checks and `GET /health`), identifies itself as `crt-cli`, and exposes `search_certificates`, `find_subdomains`, and `lookup_cert` with strict flat input schemas, complete read-only/open-world tool annotations, flat cross-vendor `outputSchema` + `structuredContent` alongside text content (omitted when `isError: true`), uniform validation, retry options, custom base URL precedence (`baseUrl` > non-blank `CRT_BASE_URL` > `https://crt.sh/`), and `Error [CODE]: <message>` tool errors (D1, D6, D7, D8, D25, D30, D31, D32, D33, D34, D35, D36, D37).
-- The TypeScript library exposes compiled ESM and TypeScript declaration entrypoints (`"."` and `"./mcp"`) exporting canonical `Result`-returning zero-config operations (`searchCertificates`, `searchMultiDomainCertificates`, `findSubdomains`, `lookupCertificate`), `createClient`, `Result`/`ok`/`err`, nominal types, pure validators and typed URL builders, derivation and formatting functions, Zod schemas, TypeScript types, and MCP embedding helpers (`createServer`, `createDefaultMcpRuntime`, `handleStreamableHttpRequest`, `startHttpServer`, `startStdioServer`) without throwing domain or API errors (D1, D9, D38, D39, D40, D41, D42, D43, D44).
+- The `crt` CLI provides `search`, `subdomains`, `cert`, and `--describe` commands, supporting `json` (default), `table`, RFC 4180 CRLF `csv` (quoting `,`, `"`, `\n`, and `\r`), and `subdomains` output formats for search (preserving legacy empty-result text), and `json` (default) and `pem` output formats for certificate lookup (D1, D4, D12, D27).
+- The `crt` CLI accepts `--base-url` globally or per network command (treating blank `CRT_BASE_URL` as unset), preserves legacy help/version/flags-only/`--` behavior, prints CLI and single-domain errors as JSON `{ error, code }` to `stderr` with exit 1, and prints multi-domain grouped results and per-domain errors (including `INVALID_DOMAIN`) to `stdout` with exit 1 whenever any domain failed (D8, D13, D14, D28).
+- The `crt-mcp` MCP server supports both stdio (default) and stateless Streamable HTTP transports (`--http` or `MCP_TRANSPORT=http`, defaulting to `127.0.0.1:3000` at `/mcp` with loopback `Host`/`Origin` checks and `GET /health`), identifies itself as `crt-cli`, and exposes `search_certificates`, `find_subdomains`, and `lookup_cert` with strict flat input schemas, complete read-only/open-world tool annotations, flat cross-vendor `outputSchema` + `structuredContent` alongside text content (omitted when `isError: true`), uniform validation, retry options, custom base URL precedence (`baseUrl` > non-blank `CRT_BASE_URL` > `https://crt.sh/`), and `Error [CODE]: <message>` tool errors (D1, D6, D7, D8, D30, D31, D32, D33, D34, D35, D36, D37).
+- The TypeScript library exposes compiled ESM and TypeScript declaration entrypoints (`"."` and `"./mcp"`) exporting canonical `Result`-returning zero-config operations, `createClient`, `Result`/`ok`/`err`, type-only nominal types, pure validators and typed URL builders, derivations, formatters, Zod schemas, TypeScript types, and MCP stdio/Streamable HTTP embedding helpers without throwing domain or API errors (D1, D9, D38, D39, D40, D41, D42, D43, D44).
 
 ## Non-Functional Requirements
 
@@ -144,9 +145,9 @@ question is resolved.
 
 - **Decided (2026-12-30):** Looking up a certificate by its crt.sh ID validates the ID and fetches the certificate's PEM document from the configured CT Log API (`?d=<id>`) using the same retry and error handling as certificate searches. This matches live `crt.sh`'s raw PEM download endpoint (`application/pkix-cert`) and replaces the legacy placeholder behavior that returned only a static URL without making a network request.
 
-### D4. Certificate lookup returns a structured envelope with raw PEM
+### D4. Certificate lookup returns a structured envelope with detail URL and raw PEM
 
-- **Decided (2026-12-29):** `lookup certificate` returns a structured envelope containing the validated Certificate ID, its CT Log API URL, and the raw PEM text rather than parsing X.509 fields in the core domain. Callers on the CLI can output either the structured JSON envelope or the raw PEM text.
+- **Decided (2026-12-30):** `lookup certificate` returns a structured `{ id, url, pem }` envelope containing the validated Certificate ID, the human-readable certificate detail URL (`<baseUrl>?id=<id>`) on the configured Base URL (while PEM data downloads from `<baseUrl>?d=<id>` per D3), and the raw PEM text rather than parsing X.509 fields in the core domain. Callers on the CLI and MCP can output either the structured JSON envelope or the raw PEM text.
 
 ### D5. Stateless execution without local caching
 
@@ -160,9 +161,9 @@ question is resolved.
 
 - **Decided (2026-12-29):** All CT Log API requests enforce a 30-second per-attempt timeout and retry network errors and transient HTTP statuses (`429`, `502`, `503`, `504`) using exponential backoff with equal jitter (default 3 retries up to 10; default 2000 ms base delay up to 60000 ms). Non-retryable HTTP errors fail immediately. Multi-domain searches run sequentially with a 1500 ms inter-domain delay and collect successes and errors per domain so one failing domain does not abort the batch.
 
-### D8. Custom base URL configuration and scheme restriction
+### D8. Custom base URL configuration, precedence, and validation
 
-- **Decided (2026-12-29):** Callers may override the default `https://crt.sh/` base URL via `--base-url` (CLI), `baseUrl` (MCP tools and library options), or the `CRT_BASE_URL` environment variable, with explicit arguments taking precedence over the environment variable. Custom base URLs must use `https://`, except `http://` is permitted for `localhost` and `127.0.0.1` to support local proxies and testing.
+- **Decided (2026-12-30):** Callers may override the default `https://crt.sh/` Base URL via `--base-url` (accepted on each `crt` network command and globally before the subcommand, with the subcommand flag overriding the global flag), `baseUrl` (MCP tools and library options), or the `CRT_BASE_URL` environment variable; explicit arguments override `CRT_BASE_URL`, and an empty or whitespace-only `CRT_BASE_URL` is treated as unset and falls back to `https://crt.sh/`. Custom Base URLs must use `https://`—except `http://` is permitted on `localhost` and `127.0.0.1` for local proxies and testing—may include an optional path prefix (such as `https://mirror.example/ct`), and must reject embedded query strings, hash fragments, and userinfo credentials (`user:pass@`), enforcing I2.
 
 ### D9. Result-returning TypeScript library API
 
@@ -172,13 +173,13 @@ question is resolved.
 
 - **Decided (2026-12-31):** `crt-cli` targets Node >= 22 and Bun compatibility (using Vitest and Node for unit and scenario tests), and distributes compiled ESM JavaScript and TypeScript `.d.ts` declarations in `dist/` as a publishable npm package (`crt`, `crt-mcp`, `crt-cli`, `crt-cli/mcp`) and a slim Node 22 Docker image (aligning with `gtasks-mcp` and `markdownify-mcp`). Platform-specific Bun standalone binaries are no longer built.
 
-### D11. Strict PEM validation on certificate lookup
+### D11. Strict single-block PEM validation and LF normalization
 
-- **Decided (2026-12-29):** `lookup certificate` validates that the CT Log API response body contains a well-formed `-----BEGIN CERTIFICATE-----` to `-----END CERTIFICATE-----` PEM block. Empty bodies or HTML error pages returned with HTTP 200 are reported as `NOT_FOUND`, and other non-PEM payloads are reported as `PARSE_ERROR`, preventing raw HTML from leaking to callers as certificate data.
+- **Decided (2026-12-30):** `lookup certificate` requires the response body (ignoring leading and trailing whitespace) to consist of exactly one `-----BEGIN CERTIFICATE-----` to `-----END CERTIFICATE-----` block containing non-empty valid base64 payload lines with no extra text or additional PEM blocks, and normalizes line endings to trimmed LF (`\n`). Empty bodies or HTML error pages returned with HTTP 200 fail immediately as `NOT_FOUND`, and any other non-PEM, empty-marker, invalid-base64, extra-text, or multi-block payloads fail immediately as `PARSE_ERROR`, preventing raw HTML or invalid data from leaking to callers (enforcing I3).
 
 ### D12. Output format and subdomain extraction parity
 
-- **Decided (2026-12-29):** Certificate search preserves the four legacy output formats (`json` as default, `table`, RFC 4180 CRLF `csv`, and `subdomains`), and certificate lookup supports `json` (default structured envelope) and `pem` (raw PEM text). Subdomain extraction preserves wildcard names (such as `*.example.com`) in lowercase deduplicated sorted order, and serial-number deduplication keeps the first matching entry.
+- **Decided (2026-12-30):** Certificate search preserves the four legacy output formats (`json` default, `table`, RFC 4180 CRLF `csv` quoting fields containing `,`, `"`, `\n`, or `\r`, and `subdomains`) along with legacy empty-result messages (`[]`, `No results found.`, `No subdomains found.`, and a header-only CSV row), while certificate lookup supports `json` (default structured envelope) and `pem` (raw PEM text). Subdomain extraction preserves wildcard names (such as `*.example.com`) in lowercase deduplicated sorted order (I4), and serial-number deduplication keeps the first matching entry in original order (I5).
 
 ### D13. CLI error reporting and multi-domain exit codes
 
@@ -186,15 +187,11 @@ question is resolved.
 
 ### D14. Per-domain validation isolation in multi-domain searches
 
-- **Decided (2026-12-29):** In a multi-domain search, each Domain is validated independently before querying: valid Domains proceed to the CT Log API while invalid Domains are recorded in the Multi-Domain Result errors map with `INVALID_DOMAIN` without sending any network request for them (preserving I1). Request-level errors such as an invalid base URL or out-of-range retry settings still fail the whole request upfront before any network call.
+- **Decided (2026-12-30):** In a multi-domain search, each Domain is validated independently before querying: valid Domains proceed to the CT Log API while invalid Domains are recorded in the Multi-Domain Result errors map with `INVALID_DOMAIN` without sending any network request for them (preserving I1). Both `crt search` (writing grouped output and errors to `stdout` and exiting 1 per D13) and MCP `search_certificates` (D33) follow this per-domain isolation rather than aborting upfront, while request-level errors such as an invalid Base URL or out-of-range retry settings still fail the whole request upfront before any network call.
 
 ### D15. Domain normalization and batch deduplication
 
 - **Decided (2026-12-29):** Input Domains are trimmed and normalized to lowercase, and duplicate Domains in a multi-domain batch are deduplicated in first-seen order before querying. This avoids redundant requests against rate-limited CT Log APIs while keeping result keys deterministic.
-
-### D16. Custom base URL structural validation
-
-- **Decided (2026-12-29):** Custom CT Log API base URLs may include an optional path prefix (such as `https://mirror.example/ct`) in addition to scheme, host, and port, and must reject embedded query strings, hash fragments, and userinfo credentials (`user:pass@`).
 
 ### D17. Empty HTTP 200 search response handling
 
@@ -212,29 +209,9 @@ question is resolved.
 
 - **Decided (2026-12-30):** `lookup certificate` accepts either a string or a number as a Certificate ID. String inputs are trimmed of surrounding whitespace and must contain only base-10 digits representing a canonical positive safe integer (`1` through `Number.MAX_SAFE_INTEGER`) without leading zeros; numeric inputs must be positive safe integers. Invalid Certificate IDs fail before any network request with the `INVALID_CERT_ID` error code (preserving I1).
 
-### D21. Certificate envelope URL
-
-- **Decided (2026-12-30):** While `lookup certificate` fetches PEM data from `<baseUrl>?d=<id>` (D3), the `url` field in the returned `{ id, url, pem }` Certificate envelope uses the human-readable certificate detail URL `<baseUrl>?id=<id>` on the configured Base URL (preserving legacy `url` parity alongside the raw PEM text in D4).
-
 ### D22. HTTP 404 mapped to NOT_FOUND on certificate lookup
 
 - **Decided (2026-12-30):** When the CT Log API or a compatible mirror returns HTTP `404` for `lookup certificate`, `crt-cli` fails immediately without retrying and reports `NOT_FOUND`, matching the error code used for empty or HTML HTTP 200 not-found responses (D7, D11).
-
-### D23. Strict single-block PEM validation and LF normalization
-
-- **Decided (2026-12-30):** `lookup certificate` requires the response body (ignoring leading and trailing whitespace) to consist of exactly one `-----BEGIN CERTIFICATE-----` to `-----END CERTIFICATE-----` block containing non-empty valid base64 payload lines with no extra text or additional PEM blocks, and normalizes line endings to trimmed LF (`\n`). Malformed, empty-body, extra-text, or multi-block responses fail immediately with `PARSE_ERROR` (refining D11 and enforcing I3).
-
-### D24. CLI multi-domain per-domain validation and exit status
-
-- **Decided (2026-12-30):** When `crt search` receives multiple Domains, each Domain is validated independently following D14 rather than aborting upfront to `stderr`. Valid Domains are queried, invalid Domains are recorded with `INVALID_DOMAIN` in the grouped `stdout` output, and the CLI exits with status 1 whenever any Domain in the batch failed (D13, D14, I1).
-
-### D25. CLI `--base-url` placement and blank `CRT_BASE_URL` fallback
-
-- **Decided (2026-12-30):** The `crt` CLI accepts `--base-url <url>` both on each network command (`search`, `subdomains`, `cert`) and globally before the subcommand, with a subcommand flag taking precedence over a global flag and either overriding `CRT_BASE_URL`. An empty or whitespace-only `CRT_BASE_URL` environment variable is treated as unset and falls back to `https://crt.sh/` (refining D8).
-
-### D26. CLI empty-result formatting and RFC 4180 CSV carriage-return quoting
-
-- **Decided (2026-12-30):** Empty search outputs preserve legacy messages (`[]` for `json`, `No results found.` for `table`, `No subdomains found.` for `subdomains`, and a header-only row for `csv`). RFC 4180 CSV quoting wraps and escapes fields containing commas, double quotes, line feeds (`\n`), or carriage returns (`\r`), with CRLF row endings (refining D12).
 
 ### D27. CLI `--describe` schema coverage
 
@@ -258,7 +235,7 @@ question is resolved.
 
 ### D32. MCP `lookup_cert` input and output contract
 
-- **Decided (2026-12-30):** `lookup_cert` accepts `id` as a string or positive integer (D20), optional `format` (`"json"` default or `"pem"`, D4, D12), `baseUrl` (D8), `maxRetries`, and `retryDelayMs` (D7). On success it returns the formatted certificate text in `content` alongside structured `{ id, url, pem }` in `structuredContent` (D3, D21, D23).
+- **Decided (2026-12-30):** `lookup_cert` accepts `id` as a string or positive integer (D20), optional `format` (`"json"` default or `"pem"`, D4, D12), `baseUrl` (D8), `maxRetries`, and `retryDelayMs` (D7). On success it returns the formatted certificate text in `content` alongside structured `{ id, url, pem }` in `structuredContent` (D3, D4, D11).
 
 ### D33. MCP `search_certificates` multi-domain isolation and partial-failure signaling
 
@@ -278,7 +255,7 @@ question is resolved.
 
 ### D37. MCP server identity and `CRT_BASE_URL` fallback
 
-- **Decided (2026-12-30):** The MCP server identifies itself with name `"crt-cli"` and the version from `package.json`, and resolves CT Log API Base URLs using explicit tool `baseUrl` > non-blank `CRT_BASE_URL` > `https://crt.sh/` (matching D8 and D25).
+- **Decided (2026-12-30):** The MCP server identifies itself with name `"crt-cli"` and the version from `package.json`, and resolves CT Log API Base URLs using explicit tool `baseUrl` > non-blank `CRT_BASE_URL` > `https://crt.sh/` (matching D8).
 
 ### D38. Zero-config library operations and reusable `createClient` factory
 
@@ -286,11 +263,11 @@ question is resolved.
 
 ### D39. Canonical Terminology library export naming
 
-- **Decided (2026-12-31):** The TypeScript library exports canonical names aligned with Terminology and the rebuilt core (`CertificateEntrySchema`, `CertificateEntriesSchema`, `CertificateEntry`, `Certificate`, `dedupeEntries`, `extractSubdomains`, `parseDomain`, `parseBaseUrl`, `parseCertificateId`, `parseRetryPolicy`, `buildSearchUrl`, `buildCertificatePageUrl`, `buildCertificatePemUrl`, `searchCertificates`, `searchMultiDomainCertificates`, `findSubdomains`, `lookupCertificate`, and all entry, certificate, multi-domain, and error formatters) without legacy alias duplicates.
+- **Decided (2026-12-31):** The TypeScript library exports canonical names aligned with Terminology across its operations, pure validators, typed URL builders, derivations, formatters, Zod schemas, and TypeScript types without carrying duplicate legacy aliases. Keeping a single canonical surface avoids drift between the CLI, MCP server, and library docs.
 
 ### D40. Library `CRT_BASE_URL` environment precedence
 
-- **Decided (2026-12-31):** Async library operations resolve the CT Log API Base URL using explicit per-call `baseUrl` > client default `baseUrl` (when using `createClient`) > non-blank `CRT_BASE_URL` from the configured `env` (defaulting to `process.env`) > `https://crt.sh/` (aligning with D8, D25, and D37). Callers can pass an explicit `env` map (such as `{}`) to override or isolate environment lookup deterministically.
+- **Decided (2026-12-31):** Async library operations resolve the CT Log API Base URL using explicit per-call `baseUrl` > client default `baseUrl` (when using `createClient`) > non-blank `CRT_BASE_URL` from the configured `env` (defaulting to `process.env`) > `https://crt.sh/` (aligning with D8 and D37). Callers can pass an explicit `env` map (such as `{}`) to override or isolate environment lookup deterministically.
 
 ### D41. Library MCP server embedding exports
 
@@ -298,11 +275,11 @@ question is resolved.
 
 ### D42. Compiled `dist/` package entrypoints (`bin`, `.`, and `./mcp`)
 
-- **Decided (2026-12-31):** `package.json` exposes compiled ESM JavaScript and `.d.ts` declarations built by TypeScript (`tsc`) into `dist/`: `"main": "./dist/lib.js"`, `"types": "./dist/lib.d.ts"`, `"exports": { ".": { "types": "./dist/lib.d.ts", "import": "./dist/lib.js" }, "./mcp": { "types": "./dist/mcp/index.d.ts", "import": "./dist/mcp/index.js" } }`, and `"bin": { "crt": "./dist/index.js", "crt-mcp": "./dist/mcp.js" }` (with executable permissions). This supports Node >= 22 and Bun consumers via npm/npx without requiring runtime TypeScript stripping (D10).
+- **Decided (2026-12-31):** `package.json` exposes TypeScript-compiled ESM JavaScript and `.d.ts` declarations in `dist/` for its main/types fields, `"."` and `"./mcp"` subpath exports, and executable `crt` and `crt-mcp` binaries. Compiling `dist/` supports Node >= 22 and Bun consumers via npm/npx without requiring runtime TypeScript stripping (D10).
 
 ### D43. Typed pure validators, builders, and `Result` exports
 
-- **Decided (2026-12-31):** The library exports `Result`, `ok`, `err`, and the nominal types `Domain`, `BaseUrl`, and `CertificateId` (types only, without unchecked cast constructors) alongside pure validators (`parseDomain`, `parseBaseUrl`, `parseCertificateId`, `parseRetryPolicy`, `parseSearchResponse`, `parseCertificatePem`) and typed URL builders (`buildSearchUrl`, `buildCertificatePageUrl`, `buildCertificatePemUrl`). Requiring validated nominal types at compile time prevents unvalidated strings from reaching URL builders (enforcing I1 and I2).
+- **Decided (2026-12-31):** The library exports `Result`, `ok`, `err`, and the nominal types `Domain`, `BaseUrl`, and `CertificateId` (types only, without unchecked cast constructors) alongside pure validators and typed URL builders. Requiring validated nominal types at compile time prevents unvalidated strings from reaching URL builders (enforcing I1 and I2).
 
 ### D44. Non-throwing `createClient` with per-call effective option validation
 
@@ -310,7 +287,7 @@ question is resolved.
 
 ### D45. Publishable npm package metadata, `2.0.0` version, and root documentation
 
-- **Decided (2026-12-31):** `package.json` is configured as a publishable MIT-licensed npm package at version `"2.0.0"` (removing `"private": true`, setting `"engines": { "node": ">=22" }`, standard repository/homepage/keywords metadata, `"files": ["dist", "README.md", "LICENSE"]`, and `"prepublishOnly": "npm run build"`). The repository includes root `README.md`, `CHANGELOG.md`, and `LICENSE` documenting the CLI, MCP server (stdio and Streamable HTTP), TypeScript library, and Docker image; removing `legacy/` is deferred until after the rebuild stack merges.
+- **Decided (2026-12-31):** `package.json` is configured as a publishable MIT-licensed npm package at version `"2.0.0"` (without `"private": true`, setting `"engines": { "node": ">=22" }`, standard repository/homepage/keywords metadata, `"files": ["dist", "README.md", "LICENSE"]`, and `"prepublishOnly": "npm run build"`). The repository includes root `README.md`, `CHANGELOG.md`, and `LICENSE` documenting the CLI, MCP server (stdio and Streamable HTTP), TypeScript library, and Docker image.
 
 ### D46. Multi-stage slim Node 22 non-root Docker image
 

@@ -188,7 +188,7 @@ export const findSubdomains = async (
   });
 };
 
-/** Look up a Certificate by its Certificate ID, fetching and validating its PEM document without throwing (D3, D4, D7-D9, D11, D20-D23, D38, D40, I3). */
+/** Look up a Certificate by its Certificate ID, fetching and validating its PEM document without throwing (D3, D4, D7-D9, D11, D20, D22, D38, D40, I3). */
 export const lookupCertificate = async (
   id: string | number,
   options?: LibraryLookupOptions,

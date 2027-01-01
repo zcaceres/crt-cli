@@ -29,4 +29,4 @@ bun run harness run scenarios/certificate-lookup
 ## By hand
 
 This journey is exercised completely through the CLI harness and unit/property tests against in-memory mocks. Manual
-live-network checks against `https://crt.sh/` will be added when the real HTTP adapter is wired in `cli-interface`.
+live-network checks against `https://crt.sh/` live in [docs/journeys/cli-interface/runbook.md](../cli-interface/runbook.md).

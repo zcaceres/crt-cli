@@ -9,10 +9,7 @@ Slice specs are managed according to the project's **Work-tracking backend** sec
 
 External designs, flows, tickets, and documents referenced during this journey's design session.
 
-- [Legacy CI workflow](../../../legacy/.github/workflows/ci.yml): archived GitHub Actions lint, test, and version-gated `main` release workflow.
-- [Legacy package manifest](../../../legacy/package.json): archived `crt-cli` package metadata (`1.1.0`) and binary declarations.
-- [Legacy README](../../../legacy/README.md) & [Legacy CHANGELOG](../../../legacy/CHANGELOG.md): archived documentation and release history through `1.1.0`.
-- Sibling MCP repositories (`gtasks-mcp` and `markdownify-mcp`): compiled `dist/` npm package layout (`files`, `bin`, `prepublishOnly`), multi-stage `node:22-slim` non-root `Dockerfile`, `Node 22`/`24` smoke matrix, and clean `npm pack` tarball E2E verification.
+- [zcaceres/gtasks-mcp](https://github.com/zcaceres/gtasks-mcp) and [zcaceres/markdownify-mcp](https://github.com/zcaceres/markdownify-mcp): compiled `dist/` npm package layout (`files`, `bin`, `prepublishOnly`), multi-stage `node:22-slim` non-root `Dockerfile`, `Node 22`/`24` smoke matrix, and clean `npm pack` tarball E2E verification.
 
 ## Shape
 

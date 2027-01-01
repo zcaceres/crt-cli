@@ -434,7 +434,7 @@ describe('crt-mcp stdio and Streamable HTTP integration (MS-1, MS-6, MS-7, MS-11
     }
   });
 
-  it('forwards injected env.CRT_BASE_URL from main() into the Streamable HTTP runtime (MS-5, D8, D25, D37)', async () => {
+  it('forwards injected env.CRT_BASE_URL from main() into the Streamable HTTP runtime (MS-5, D8, D37)', async () => {
     const previousBaseUrl = process.env.CRT_BASE_URL;
     process.env.CRT_BASE_URL = 'http://127.0.0.1:1';
     let started: RunningHttpServer | undefined;

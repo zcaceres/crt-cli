@@ -9,9 +9,7 @@ Slice specs are managed according to the project's **Work-tracking backend** sec
 
 External designs, flows, tickets, and documents referenced during this journey's design session.
 
-- [Legacy API implementation](../../../legacy/src/api.ts): archived URL construction, validation, retry/backoff, deduplication, subdomain extraction, and multi-domain search.
-- [Legacy schemas](../../../legacy/src/schemas.ts): archived Zod schema for `crt.sh` Certificate Entry responses.
-- [Legacy search and retry tests](../../../legacy/test/api.test.ts): archived test cases and [retry tests](../../../legacy/test/retry.test.ts) plus [fixtures](../../../legacy/test/fixtures/crt-responses.ts).
+- [crt.sh](https://crt.sh/): primary Certificate Transparency log JSON search endpoint (`?q=...&output=json`).
 
 ## Shape
 
@@ -64,4 +62,4 @@ in progress and a scenario in `scenarios/certificate-search/`.
 ## Deferred
 
 None for this journey. Live HTTP `fetch` integration, CLI formatting/flags, MCP tools, library exports, and release
-packaging are covered by the remaining `*(planned)*` journeys in `REQUIREMENTS.md`.
+packaging are covered by `cli-interface`, `mcp-server`, `library-api`, and `release-packaging`.

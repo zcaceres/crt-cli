@@ -44,7 +44,7 @@ structured: }
 > ct-log requests
 https://crt.sh/?q=example.com&output=json&exclude=expired
 
-# MS-2, D12, D26, D29, D31, D36, I5: dedupe, empty responses, alternative formats, and omitted entry_timestamp normalization
+# MS-2, D12, D29, D31, D36, I5: dedupe, empty responses, alternative formats, and omitted entry_timestamp normalization
 > reset
 the world is back to its fixtures
 > mcp call search_certificates {"domain":"dupes.example","dedupe":true,"format":"subdomains"}
@@ -157,7 +157,7 @@ structured: }
 https://crt.sh/?q=example.com&output=json&exclude=expired
 https://crt.sh/?q=no-certs.example&output=json&exclude=expired
 
-# MS-4, D6, D12, D18, D26, D31, D36, I4: find_subdomains returns sorted unique lowercase Subdomains and structured output
+# MS-4, D6, D12, D18, D31, D36, I4: find_subdomains returns sorted unique lowercase Subdomains and structured output
 > reset
 the world is back to its fixtures
 > mcp call find_subdomains {"domain":"EXAMPLE.COM","excludeExpired":true}
@@ -186,7 +186,7 @@ structured: }
 https://crt.sh/?q=%25.example.com&output=json&exclude=expired
 https://crt.sh/?q=%25.no-certs.example&output=json
 
-# MS-5, D2, D8, D16, D25, D37, I2: Base URL precedence (tool baseUrl > non-blank CRT_BASE_URL > default)
+# MS-5, D2, D8, D37, I2: Base URL precedence (tool baseUrl > non-blank CRT_BASE_URL > default)
 > reset
 the world is back to its fixtures
 > env set CRT_BASE_URL https://env.example/ct
@@ -222,7 +222,7 @@ https://env.example/ct?q=%25.no-certs.example&output=json
 https://tool.example/ct?q=%25.no-certs.example&output=json
 https://crt.sh/?q=%25.no-certs.example&output=json
 
-# MS-8, D6, D7, D8, D16, D19, D33, D34, I1, I2: validation refusals return isError=true without structuredContent and without calling CT Log API
+# MS-8, D6, D7, D8, D19, D33, D34, I1, I2: validation refusals return isError=true without structuredContent and without calling CT Log API
 > reset
 the world is back to its fixtures
 > mcp call search_certificates {}

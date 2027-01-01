@@ -1,5 +1,5 @@
 # Library API: Reusable createClient factory and MCP embedding exports (./mcp)
-# Covers LA-9 and LA-10 (D1, D5, D8, D9, D16, D30, D31, D35, D37, D38, D40-D42, D44, I1, I2)
+# Covers LA-9 and LA-10 (D1, D5, D8, D9, D30, D31, D35, D37, D38, D40-D42, D44, I1, I2)
 
 # LA-9 / D8 / D38 / D40 / D44 / I2: Configured client applies shared Base URL and retry defaults across operations
 > lib client search example.com --client-base-url https://client-mirror.example --format table
@@ -49,7 +49,7 @@ www.example.com
 https://client-mirror.example/?q=%25.example.com&output=json
 https://override-mirror.example/?q=%25.example.com&output=json
 
-# LA-9 / D7 / D9 / D16 / D44 / I2: Client with invalid default Base URL does not throw, fails safely on call, and recovers with a valid per-call override
+# LA-9 / D7 / D9 / D8 / D44 / I2: Client with invalid default Base URL does not throw, fails safely on call, and recovers with a valid per-call override
 > reset
 the world is back to its fixtures
 

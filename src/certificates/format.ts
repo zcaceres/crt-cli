@@ -25,7 +25,7 @@ const truncate = (value: string, max: number): string => (value.length > max ? `
 /** Format Certificate Entries as pretty-printed 2-space JSON (D12). */
 export const formatJson = (entries: readonly CertificateEntry[]): string => JSON.stringify(entries, null, 2);
 
-/** Format Certificate Entries as an aligned ASCII table, or a fallback message when empty (D12, D26). */
+/** Format Certificate Entries as an aligned ASCII table, or a fallback message when empty (D12). */
 export const formatTable = (entries: readonly CertificateEntry[]): string => {
   if (entries.length === 0) return 'No results found.';
 
@@ -51,21 +51,21 @@ export const formatTable = (entries: readonly CertificateEntry[]): string => {
   return [header, separator, ...rows].join('\n');
 };
 
-/** Format Certificate Entries as RFC 4180 CSV with CRLF row endings (D12, D26). */
+/** Format Certificate Entries as RFC 4180 CSV with CRLF row endings (D12). */
 export const formatCsv = (entries: readonly CertificateEntry[]): string => {
   const header = CSV_COLUMNS.join(',');
   const rows = entries.map((entry) => CSV_COLUMNS.map((col) => csvQuote(String(entry[col] ?? ''))).join(','));
   return [header, ...rows].join('\r\n');
 };
 
-/** Format derived Subdomains as newline-separated text, or a fallback message when empty (D12, D26). */
+/** Format derived Subdomains as newline-separated text, or a fallback message when empty (D12). */
 export const formatSubdomains = (subdomains: readonly string[]): string =>
   subdomains.length === 0 ? 'No subdomains found.' : subdomains.join('\n');
 
-/** Format a Certificate envelope as pretty-printed 2-space JSON (D4, D12, D21). */
+/** Format a Certificate envelope as pretty-printed 2-space JSON (D4, D12). */
 export const formatCertificateJson = (certificate: Certificate): string => JSON.stringify(certificate, null, 2);
 
-/** Format a Certificate as raw validated LF-normalized PEM text (D4, D12, D23). */
+/** Format a Certificate as raw validated LF-normalized PEM text (D4, D12, D11). */
 export const formatCertificatePem = (certificate: Certificate): string => certificate.pem;
 
 /** Format a Multi-Domain Result as grouped pretty-printed 2-space JSON keyed by Domain (D13). */

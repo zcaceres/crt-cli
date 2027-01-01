@@ -142,7 +142,7 @@ describe('parseDomain (CS-1, D6, D15, I1)', () => {
   });
 });
 
-describe('parseBaseUrl (CS-2, D2, D8, D16, I2)', () => {
+describe('parseBaseUrl (CS-2, D2, D8, I2)', () => {
   it('accepts HTTPS URLs with optional path prefix and loopback HTTP URLs', () => {
     expect(parseBaseUrl('https://crt.sh/')).toEqual({ ok: true, value: BaseUrl('https://crt.sh/') });
     expect(parseBaseUrl('https://ctlogs.dev/mirror')).toEqual({
@@ -197,7 +197,7 @@ describe('parseBaseUrl (CS-2, D2, D8, D16, I2)', () => {
     expect(parseBaseUrl('https://user:pass@crt.sh')).toEqual(expected);
   });
 
-  it('property (I2, D8, D16): accepts valid HTTPS/loopback URLs idempotently and rejects disallowed URLs', async () => {
+  it('property (I2, D8): accepts valid HTTPS/loopback URLs idempotently and rejects disallowed URLs', async () => {
     const validBaseUrlArb = fc.oneof(
       fc
         .tuple(
@@ -911,7 +911,7 @@ describe('parseCertificateId (CL-1, D6, D20, I1)', () => {
   });
 });
 
-describe('buildCertificatePageUrl and buildCertificatePemUrl (CL-2, CL-4, D2, D3, D21, I2)', () => {
+describe('buildCertificatePageUrl and buildCertificatePemUrl (CL-2, CL-4, D2, D3, D4, I2)', () => {
   it('builds default and custom Base URL certificate page and PEM URLs', () => {
     const id = CertificateId(9876543210);
     expect(buildCertificatePageUrl(id)).toBe('https://crt.sh/?id=9876543210');
@@ -926,7 +926,7 @@ describe('buildCertificatePageUrl and buildCertificatePemUrl (CL-2, CL-4, D2, D3
     expect(buildCertificatePemUrl(id, local)).toBe('http://localhost:8080/?d=9876543210');
   });
 
-  it('property (D3, D21, I2): preserves validated Base URLs and exact Certificate ID query parameters', async () => {
+  it('property (D3, D4, I2): preserves validated Base URLs and exact Certificate ID query parameters', async () => {
     const baseArb = fc.constantFrom(
       undefined,
       BaseUrl('https://crt.sh/'),
@@ -960,7 +960,7 @@ describe('buildCertificatePageUrl and buildCertificatePemUrl (CL-2, CL-4, D2, D3
   });
 });
 
-describe('parseCertificatePem (CL-5, CL-6, CL-7, D11, D23, I3)', () => {
+describe('parseCertificatePem (CL-5, CL-6, CL-7, D11, I3)', () => {
   it('accepts a valid single PEM block and normalizes CRLF and surrounding whitespace to trimmed LF', () => {
     const standard =
       '-----BEGIN CERTIFICATE-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA\n-----END CERTIFICATE-----';
@@ -1037,7 +1037,7 @@ describe('parseCertificatePem (CL-5, CL-6, CL-7, D11, D23, I3)', () => {
     expect(parseCertificatePem(`${valid}\n${valid}`)).toEqual(expected);
   });
 
-  it('property (D23, I3): accepts valid single-block PEMs with 0/1/2 padding and LF/CRLF, and rejects non-PEM, corrupted base64, extra text, or duplicate blocks', async () => {
+  it('property (D11, I3): accepts valid single-block PEMs with 0/1/2 padding and LF/CRLF, and rejects non-PEM, corrupted base64, extra text, or duplicate blocks', async () => {
     const base64Alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
     const base64CharArb = fc.constantFrom(...base64Alphabet.split(''));
     const validBase64LinesArb = fc

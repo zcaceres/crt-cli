@@ -35,4 +35,4 @@ bun run test:integration    # live loopback HTTP adapter and crt CLI subprocess 
 - [ ] Run `bun run src/index.ts search example.com --exclude-expired --dedupe` → prints a valid JSON array of non-expired deduplicated Certificate Entries to `stdout` and exits 0. [CI-3, CI-5, D2, D12]
 - [ ] Run `bun run src/index.ts subdomains example.com --exclude-expired` → prints sorted unique lowercase Subdomains to `stdout` and exits 0. [CI-3, CI-5, I4]
 - [ ] Copy a numeric `id` from the search output and run `bun run src/index.ts cert <id> --format pem` → prints a valid `-----BEGIN CERTIFICATE-----` to `-----END CERTIFICATE-----` PEM block to `stdout` and exits 0. [CI-4, CI-5, D3, D11, I3]
-- [ ] Run `bun run src/index.ts cert <id>` → prints a JSON object with `id`, `url` (`https://crt.sh/?id=<id>`), and `pem` to `stdout` and exits 0. [CI-4, CI-5, D4, D21]
+- [ ] Run `bun run src/index.ts cert <id>` → prints a JSON object with `id`, `url` (`https://crt.sh/?id=<id>`), and `pem` to `stdout` and exits 0. [CI-4, CI-5, D4]

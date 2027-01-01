@@ -1,4 +1,4 @@
-# CL-1, CL-4, D2, D3, D4, D20, D21, D23, I3: valid Certificate ID fetches PEM from the default CT Log API and returns the Certificate envelope
+# CL-1, CL-4, D2, D3, D4, D20, D11, I3: valid Certificate ID fetches PEM from the default CT Log API and returns the Certificate envelope
 > lookup-certificate 9876543210
 id=9876543210
 url=https://crt.sh/?id=9876543210
@@ -8,7 +8,7 @@ MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
 > ct-log requests
 https://crt.sh/?d=9876543210
 
-# CL-5, D11, D23, I3: CRLF line endings and surrounding whitespace in PEM responses are normalized to trimmed LF
+# CL-5, D11, I3: CRLF line endings and surrounding whitespace in PEM responses are normalized to trimmed LF
 > reset
 the world is back to its fixtures
 > lookup-certificate 9876543211
@@ -21,7 +21,7 @@ AQAB
 > ct-log requests
 https://crt.sh/?d=9876543211
 
-# CL-2, CL-4, D2, D8, D16, D21, I2: custom HTTPS Base URL with path prefix and loopback HTTP Base URL
+# CL-2, CL-4, D2, D8, D4, I2: custom HTTPS Base URL with path prefix and loopback HTTP Base URL
 > reset
 the world is back to its fixtures
 > lookup-certificate 9876543210 --base-url https://ctlogs.dev/mirror
@@ -47,7 +47,7 @@ https://ctlogs.dev/mirror?d=9876543210
 http://localhost:8080/?d=9876543210
 http://127.0.0.1:8080/?d=9876543210
 
-# CL-1, CL-2, D6, D8, D16, D20, I1, I2: invalid Certificate IDs and disallowed Base URLs are refused without calling the CT Log API
+# CL-1, CL-2, D6, D8, D20, I1, I2: invalid Certificate IDs and disallowed Base URLs are refused without calling the CT Log API
 > reset
 the world is back to its fixtures
 > lookup-certificate
